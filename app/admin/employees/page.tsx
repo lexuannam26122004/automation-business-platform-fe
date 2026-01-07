@@ -50,8 +50,8 @@ function Page() {
 
     const { data: countResponse, isLoading: countLoading, isFetching, refetch: countRefetch } = useGetCountTypeQuery()
 
-    const employees = (dataResponse?.data?.records as IEmployee[]) || []
-    const totalRecords = (dataResponse?.data?.totalRecords as number) || 0
+    const employees = (dataResponse?.data?.items as IEmployee[]) || []
+    const totalRecords = (dataResponse?.data?.totalItems as number) || 0
 
     const countActive = countResponse?.data.countActive || 0
     const countInactive = countResponse?.data.countInactive || 0

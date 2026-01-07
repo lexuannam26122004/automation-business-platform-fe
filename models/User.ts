@@ -16,7 +16,7 @@ export interface IUserUpdate {
     email: string
     phoneNumber: string
     birthday?: string
-    avatar?: string
+    avatarUrl?: string
     taxCode?: string
     companyName?: string
 }

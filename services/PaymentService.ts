@@ -19,8 +19,26 @@ export const PaymentApis = createApi({
                 method: 'PUT',
                 body: { orderCode, time }
             })
+        }),
+
+        // Stripe endpoints (mới)
+        createStripeCheckout: builder.mutation({
+            query: (data: { orderCode: string; amount: number }) => ({
+                url: '/create-stripe-checkout',
+                method: 'POST',
+                body: data
+            })
+        }),
+        stripeVerify: builder.query({
+            query: (sessionId: string) => `/stripe-verify?sessionId=${sessionId}`
         })
     })
 })
 
-export const { useCreateVnpayUrlMutation, useUpdatePaidTimeMutation } = PaymentApis
+export const {
+    useCreateVnpayUrlMutation,
+    useUpdatePaidTimeMutation,
+    useCreateStripeCheckoutMutation,
+    useLazyStripeVerifyQuery,
+    useStripeVerifyQuery
+} = PaymentApis

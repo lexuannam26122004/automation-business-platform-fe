@@ -4,7 +4,7 @@ import { IResponse } from '@/models/Common'
 
 export const UserCouponApis = createApi({
     reducerPath: 'UserCouponApis',
-    baseQuery: createBaseQuery('user/coupons'),
+    baseQuery: createBaseQuery('coupons/available'),
     endpoints: builder => ({
         getUserCoupon: builder.query<IResponse, void>({
             query: () => ''
@@ -12,4 +12,4 @@ export const UserCouponApis = createApi({
     })
 })
 
-export const { useGetUserCouponQuery } = UserCouponApis
+export const { useGetUserCouponQuery, useLazyGetUserCouponQuery } = UserCouponApis

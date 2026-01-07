@@ -2,11 +2,11 @@ import { IFilter } from './Common'
 
 export interface IBrand {
     id: number
-    brandName: string
+    name: string
 }
 
 export interface IBrandCreate {
-    brandName: string
+    name: string
 }
 
 export interface IBrandUpdate extends IBrandCreate {

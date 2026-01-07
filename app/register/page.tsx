@@ -1,15 +1,30 @@
 'use client'
 
 import React, { useState } from 'react'
-import { Eye, EyeOff, Lock, Mail, User2, PhoneCall, House, ArrowRight, Loader2, CalendarDays } from 'lucide-react'
+import {
+    Eye,
+    EyeOff,
+    Lock,
+    Mail,
+    User2,
+    PhoneCall,
+    House,
+    ArrowRight,
+    Loader2,
+    CalendarDays,
+    ChevronDown
+} from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useCreateUserMutation } from '@/services/UserService'
 import { useToast } from '@/hooks/useToast'
+import { useGetProvincesQuery, useGetDistrictsQuery, useGetWardsQuery } from '@/services/GhnService'
 
 const RegisterPage = () => {
     const [showPassword, setShowPassword] = useState(false)
     // const [isSubmit, setIsSubmit] = useState(false)
     const router = useRouter()
+    const [selectedProvinceId, setSelectedProvinceId] = useState<number | undefined>()
+    const [selectedDistrictId, setSelectedDistrictId] = useState<number | undefined>()
     const [formData, setFormData] = useState({
         fullName: '',
         email: '',
@@ -21,6 +36,10 @@ const RegisterPage = () => {
         address: '',
         district: '',
         city: '',
+        provinceId: undefined as number | undefined,
+        districtId: undefined as number | undefined,
+        wardCode: '',
+        wardName: '',
         agreeTerms: false
     })
     const [formErrors, setFormErrors] = useState({
@@ -33,11 +52,37 @@ const RegisterPage = () => {
         address: '',
         district: '',
         city: '',
+        province: '',
+        ward: '',
         agreeTerms: ''
     })
     const toast = useToast()
 
     const [register, { isLoading }] = useCreateUserMutation()
+
+    // Gọi API lấy danh sách tỉnh/thành
+    const { data: provincesData, isLoading: isLoadingProvinces } = useGetProvincesQuery()
+    const provinces = provincesData || []
+
+    // Gọi API lấy danh sách quận/huyện khi đã chọn tỉnh
+    const {
+        data: districtsData,
+        isLoading: isLoadingDistricts,
+        isFetching: isFetchingDistricts
+    } = useGetDistrictsQuery(selectedProvinceId!, {
+        skip: !selectedProvinceId
+    })
+    const districts = districtsData || []
+
+    // Gọi API lấy danh sách phường/xã khi đã chọn quận
+    const {
+        data: wardsData,
+        isLoading: isLoadingWards,
+        isFetching: isFetchingWards
+    } = useGetWardsQuery(selectedDistrictId!, {
+        skip: !selectedDistrictId
+    })
+    const wards = wardsData || []
 
     const handleInputChange = e => {
         const { name, value, type, checked } = e.target
@@ -66,6 +111,8 @@ const RegisterPage = () => {
             address: '',
             district: '',
             city: '',
+            province: '',
+            ward: '',
             agreeTerms: ''
         }
 
@@ -102,17 +149,21 @@ const RegisterPage = () => {
         }
 
         if (!formData.birthday.trim()) {
-            errors.address = 'Vui lòng chọn ngày sinh'
+            errors.birthday = 'Vui lòng chọn ngày sinh'
         } else if (new Date(formData.birthday) > new Date()) {
             errors.birthday = 'Ngày sinh không hợp lệ'
         }
 
-        if (!formData.district.trim()) {
-            errors.district = 'Vui lòng nhập quận/huyện'
+        if (!formData.provinceId) {
+            errors.province = 'Vui lòng chọn tỉnh/thành phố'
         }
 
-        if (!formData.city.trim()) {
-            errors.city = 'Vui lòng nhập thành phố'
+        if (!formData.districtId) {
+            errors.district = 'Vui lòng chọn quận/huyện'
+        }
+
+        if (!formData.wardCode) {
+            errors.ward = 'Vui lòng chọn phường/xã'
         }
 
         if (!formData.agreeTerms) {
@@ -357,7 +408,7 @@ const RegisterPage = () => {
                             {/* Address Information Section */}
                             <div className='bg-gray-50 rounded-lg p-6'>
                                 <h3 className='text-lg font-semibold text-gray-800 mb-4'>Thông tin địa chỉ</h3>
-                                <div className='grid grid-cols-1 md:grid-cols-2 gap-6'>
+                                <div className='space-y-6'>
                                     {/* Title */}
                                     <div>
                                         <label className='block text-sm font-medium text-gray-700 mb-1'>
@@ -376,7 +427,7 @@ const RegisterPage = () => {
                                     {/* Address */}
                                     <div>
                                         <label className='block text-sm font-medium text-gray-700 mb-1'>
-                                            Địa chỉ *
+                                            Địa chỉ cụ thể *
                                         </label>
                                         <div className='relative'>
                                             <input
@@ -387,7 +438,7 @@ const RegisterPage = () => {
                                                 className={`w-full border ${
                                                     formErrors.address ? 'border-red-500' : 'border-gray-300'
                                                 } rounded-lg pl-4 pr-10 py-3 focus:ring-blue-500 focus:border-blue-500 outline-none`}
-                                                placeholder='Nhập địa chỉ chi tiết'
+                                                placeholder='Số nhà, tên đường...'
                                             />
                                             <House className='w-5 h-5 text-blue-600 absolute right-3 top-1/2 transform -translate-y-1/2' />
                                         </div>
@@ -396,43 +447,154 @@ const RegisterPage = () => {
                                         )}
                                     </div>
 
-                                    {/* District */}
+                                    {/* Tỉnh/Thành phố */}
+                                    <div>
+                                        <label className='block text-sm font-medium text-gray-700 mb-1'>
+                                            Tỉnh/Thành phố *
+                                        </label>
+                                        <div className='relative'>
+                                            <select
+                                                value={selectedProvinceId || ''}
+                                                onChange={e => {
+                                                    const provinceId = Number(e.target.value)
+                                                    const province = provinces.find(p => p.province_id === provinceId)
+                                                    setSelectedProvinceId(provinceId)
+                                                    setSelectedDistrictId(undefined)
+                                                    setFormData({
+                                                        ...formData,
+                                                        provinceId: provinceId,
+                                                        city: province?.province_name || '',
+                                                        districtId: undefined,
+                                                        district: '',
+                                                        wardCode: '',
+                                                        wardName: ''
+                                                    })
+                                                }}
+                                                disabled={isLoadingProvinces}
+                                                className={`w-full border ${
+                                                    formErrors.province ? 'border-red-500' : 'border-gray-300'
+                                                } rounded-lg px-4 py-3 pr-10 focus:ring-blue-500 focus:border-blue-500 outline-none appearance-none ${
+                                                    isLoadingProvinces ? 'bg-gray-50' : 'bg-white'
+                                                }`}
+                                            >
+                                                <option value=''>
+                                                    {isLoadingProvinces ? 'Đang tải...' : 'Hãy chọn Tỉnh/Thành phố'}
+                                                </option>
+                                                {provinces.map(province => (
+                                                    <option key={province.province_id} value={province.province_id}>
+                                                        {province.province_name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            <ChevronDown className='w-5 h-5 text-gray-400 absolute right-3 top-1/2 transform -translate-y-1/2 pointer-events-none' />
+                                        </div>
+                                        {formErrors.province && (
+                                            <p className='mt-1 text-sm text-red-600'>{formErrors.province}</p>
+                                        )}
+                                    </div>
+
+                                    {/* Quận/Huyện */}
                                     <div>
                                         <label className='block text-sm font-medium text-gray-700 mb-1'>
                                             Quận/Huyện *
                                         </label>
-                                        <input
-                                            type='text'
-                                            name='district'
-                                            value={formData.district}
-                                            onChange={handleInputChange}
-                                            className={`w-full border ${
-                                                formErrors.district ? 'border-red-500' : 'border-gray-300'
-                                            } rounded-lg px-4 py-3 focus:ring-blue-500 focus:border-blue-500 outline-none`}
-                                            placeholder='Nhập quận/huyện'
-                                        />
+                                        <div className='relative'>
+                                            <select
+                                                value={selectedDistrictId || ''}
+                                                onChange={e => {
+                                                    const districtId = Number(e.target.value)
+                                                    const district = districts.find(d => d.district_id === districtId)
+                                                    setSelectedDistrictId(districtId)
+                                                    setFormData({
+                                                        ...formData,
+                                                        districtId: districtId,
+                                                        district: district?.district_name || '',
+                                                        wardCode: '',
+                                                        wardName: ''
+                                                    })
+                                                }}
+                                                disabled={
+                                                    !selectedProvinceId || isLoadingDistricts || isFetchingDistricts
+                                                }
+                                                className={`w-full border ${
+                                                    formErrors.district ? 'border-red-500' : 'border-gray-300'
+                                                } rounded-lg px-4 py-3 pr-10 focus:ring-blue-500 focus:border-blue-500 outline-none appearance-none ${
+                                                    !selectedProvinceId || isLoadingDistricts || isFetchingDistricts
+                                                        ? 'bg-gray-50'
+                                                        : 'bg-white'
+                                                }`}
+                                            >
+                                                <option value=''>
+                                                    {!selectedProvinceId
+                                                        ? 'Chọn Tỉnh/Thành phố trước'
+                                                        : isLoadingDistricts || isFetchingDistricts
+                                                        ? 'Đang tải...'
+                                                        : 'Hãy chọn Quận/Huyện'}
+                                                </option>
+                                                {districts.map(district => (
+                                                    <option key={district.district_id} value={district.district_id}>
+                                                        {district.district_name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            {isLoadingDistricts || isFetchingDistricts ? (
+                                                <Loader2 className='w-5 h-5 text-gray-400 absolute right-3 top-1/2 transform -translate-y-1/2 pointer-events-none animate-spin' />
+                                            ) : (
+                                                <ChevronDown className='w-5 h-5 text-gray-400 absolute right-3 top-1/2 transform -translate-y-1/2 pointer-events-none' />
+                                            )}
+                                        </div>
                                         {formErrors.district && (
                                             <p className='mt-1 text-sm text-red-600'>{formErrors.district}</p>
                                         )}
                                     </div>
 
-                                    {/* City */}
+                                    {/* Phường/Xã */}
                                     <div>
                                         <label className='block text-sm font-medium text-gray-700 mb-1'>
-                                            Thành phố *
+                                            Phường/Xã *
                                         </label>
-                                        <input
-                                            type='text'
-                                            name='city'
-                                            value={formData.city}
-                                            onChange={handleInputChange}
-                                            className={`w-full border ${
-                                                formErrors.city ? 'border-red-500' : 'border-gray-300'
-                                            } rounded-lg px-4 py-3 focus:ring-blue-500 focus:border-blue-500 outline-none`}
-                                            placeholder='Nhập thành phố'
-                                        />
-                                        {formErrors.city && (
-                                            <p className='mt-1 text-sm text-red-600'>{formErrors.city}</p>
+                                        <div className='relative'>
+                                            <select
+                                                value={formData.wardCode || ''}
+                                                onChange={e => {
+                                                    const wardCode = e.target.value
+                                                    const ward = wards.find(w => w.ward_code === wardCode)
+                                                    setFormData({
+                                                        ...formData,
+                                                        wardCode: wardCode,
+                                                        wardName: ward?.ward_name || ''
+                                                    })
+                                                }}
+                                                disabled={!selectedDistrictId || isLoadingWards || isFetchingWards}
+                                                className={`w-full border ${
+                                                    formErrors.ward ? 'border-red-500' : 'border-gray-300'
+                                                } rounded-lg px-4 py-3 pr-10 focus:ring-blue-500 focus:border-blue-500 outline-none appearance-none ${
+                                                    !selectedDistrictId || isLoadingWards || isFetchingWards
+                                                        ? 'bg-gray-50'
+                                                        : 'bg-white'
+                                                }`}
+                                            >
+                                                <option value=''>
+                                                    {!selectedDistrictId
+                                                        ? 'Chọn Quận/Huyện trước'
+                                                        : isLoadingWards || isFetchingWards
+                                                        ? 'Đang tải...'
+                                                        : 'Hãy chọn Phường/Xã'}
+                                                </option>
+                                                {wards.map(ward => (
+                                                    <option key={ward.ward_code} value={ward.ward_code}>
+                                                        {ward.ward_name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            {isLoadingWards || isFetchingWards ? (
+                                                <Loader2 className='w-5 h-5 text-gray-400 absolute right-3 top-1/2 transform -translate-y-1/2 pointer-events-none animate-spin' />
+                                            ) : (
+                                                <ChevronDown className='w-5 h-5 text-gray-400 absolute right-3 top-1/2 transform -translate-y-1/2 pointer-events-none' />
+                                            )}
+                                        </div>
+                                        {formErrors.ward && (
+                                            <p className='mt-1 text-sm text-red-600'>{formErrors.ward}</p>
                                         )}
                                     </div>
                                 </div>

@@ -96,8 +96,8 @@ export default function InventoryDetailPage() {
         pageNumber: 1,
         level: 2
     })
-    const categories = Array.isArray(categoryResponse?.data?.records)
-        ? (categoryResponse?.data?.records as ICategory[])
+    const categories = Array.isArray(categoryResponse?.data?.items)
+        ? (categoryResponse?.data?.items as ICategory[])
         : []
 
     const inventoryDetail: IInventoryDetail = inventoryResponse?.data

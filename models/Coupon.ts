@@ -16,7 +16,7 @@ export interface ICouponCreate {
     minimumOrderValue: number
     maximumDiscount: number
     usageLimit?: number
-    customerType: 'all_customer' | 'new_customer' | 'silver_customer' | 'gold_customer'
+    customerType: 'all' | 'new_customer' | 'silver_customer' | 'gold_customer'
     activationDate: string
     expiryDate: string
 }

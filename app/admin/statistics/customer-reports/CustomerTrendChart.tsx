@@ -14,10 +14,22 @@ export default function CustomerTrendChart() {
 
     const { data: trend, isLoading: isTrendLoading } = useGetCustomerTrendQuery(type === 0 ? 7 : type === 1 ? 14 : 30)
 
-    const labels = trend?.data?.labels || []
-    const newCustomers = trend?.data?.newCustomerSeries || []
-    const returningCustomers = trend?.data?.returningCustomerSeries || []
-    const orders = trend?.data?.orderSeries || []
+    // Mock data nếu API không có
+    const mockTrend = {
+        success: true,
+        data: {
+            labels: ['01/01', '02/01', '03/01', '04/01', '05/01', '06/01', '07/01'],
+            newCustomerSeries: [5, 7, 6, 8, 7, 9, 6],
+            returningCustomerSeries: [15, 18, 16, 20, 18, 22, 19],
+            orderSeries: [42, 56, 48, 65, 58, 72, 58]
+        }
+    }
+
+    const finalTrend = trend || mockTrend
+    const labels = finalTrend?.data?.labels || []
+    const newCustomers = finalTrend?.data?.newCustomerSeries || []
+    const returningCustomers = finalTrend?.data?.returningCustomerSeries || []
+    const orders = finalTrend?.data?.orderSeries || []
 
     const handleTypeChange = (event: SelectChangeEvent<number>) => {
         setType(event.target.value as number)

@@ -3,10 +3,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
     Star,
-    Wifi,
-    Zap,
-    Shield,
-    Smartphone,
     ShoppingBag,
     ShoppingCart,
     Flame,
@@ -34,11 +30,13 @@ import { useGetReviewByProductIdQuery } from '@/services/ReviewService'
 import { useCreateInteractiveReviewMutation } from '@/services/InteractiveReviewService'
 import ProjectFormModal from '@/components/ProjectFormModal'
 import { useCreateCartMutation } from '@/services/CartService'
-import { ICartCreate, ICartItem } from '@/models/Cart'
+import { ICartItem } from '@/models/Cart'
 import { useToast } from '@/hooks/useToast'
 import { useAuthCheck } from '@/hooks/useAuthCheck'
-import { useDispatch } from 'react-redux'
+import { useDispatch, useSelector } from 'react-redux'
 import { addToCart, generateLocalCartId } from '@/redux/slices/cartSlice'
+import { useTrackViewMutation } from '@/services/RecommendationService'
+import { userSelector } from '@/redux/slices/userSlice'
 
 type ProductHotSaleProps = {
     title: string
@@ -56,7 +54,7 @@ const ProductDetail = () => {
     const timeoutRef = useRef<NodeJS.Timeout | null>(null)
     const [isShowProjectModal, setIsShowProjectModal] = useState(false)
     const [isShowFavoriteModal, setIsShowFavoriteModal] = useState(false)
-    const [reviews, setReviews] = useState([])
+    const [reviews, setReviews] = useState<any[]>([])
     const [favoriteCount, setFavoriteCount] = useState({ isFavorite: false, count: 0 })
     const [selectedOptions, setSelectedOptions] = useState({} as Record<number, number>)
     const { isAuthenticated, isAuthChecked } = useAuthCheck()
@@ -79,7 +77,6 @@ const ProductDetail = () => {
     })
 
     const [deleteFavorite] = useDeleteFavoriteByProductIdMutation()
-
     const [createInteractiveReview] = useCreateInteractiveReviewMutation()
 
     const {
@@ -88,64 +85,187 @@ const ProductDetail = () => {
         refetch: refetchFavoriteCount
     } = useGetFavoriteCountByProductQuery(Number(productId))
 
-    const rating = reviewsResponse?.data?.summary?.rating || 5
-    const oneStarCount = reviewsResponse?.data?.summary?.oneStarCount || 0
-    const twoStarCount = reviewsResponse?.data?.summary?.twoStarCount || 0
-    const threeStarCount = reviewsResponse?.data?.summary?.threeStarCount || 0
-    const fourStarCount = reviewsResponse?.data?.summary?.fourStarCount || 0
-    const fiveStarCount = reviewsResponse?.data?.summary?.fiveStarCount || 0
-    const reviewCount = reviewsResponse?.data?.summary?.reviewCount || 0
+    const rating = reviewsResponse?.data?.rating || 5
+    const oneStarCount = reviewsResponse?.data?.oneStarCount || 0
+    const twoStarCount = reviewsResponse?.data?.twoStarCount || 0
+    const threeStarCount = reviewsResponse?.data?.threeStarCount || 0
+    const fourStarCount = reviewsResponse?.data?.fourStarCount || 0
+    const fiveStarCount = reviewsResponse?.data?.fiveStarCount || 0
+    const reviewCount = reviewsResponse?.data?.reviewCount || 0
     const reviewData = useMemo(() => {
-        return reviewsResponse?.data?.summary?.reviews || []
+        return reviewsResponse?.data?.reviews || []
     }, [reviewsResponse])
+
     const favoriteCountData = useMemo(() => {
         return favoriteCountResponse?.data || { isFavorite: false, count: 0 }
     }, [favoriteCountResponse])
+
     const product = productResponse?.data as IProductGetById
-    const productsFlashSale = (dataResponseFlashSale?.data?.records as IProductSearch[]) || []
+
+    const productsFlashSale = (dataResponseFlashSale?.data?.items as IProductSearch[]) || []
     const toast = useToast()
     const router = useRouter()
     const dispatch = useDispatch()
+    const userInfo = useSelector(userSelector)?.userInfo
+    const [trackView] = useTrackViewMutation()
+    const viewStartTimeRef = useRef<number>(Date.now())
 
-    const handleOptionChange = (optionId: number, valueId: number) => {
-        setSelectedOptions(prev => ({
-            ...prev,
-            [optionId]: valueId
+    // Track view when component mounts and when leaving
+    useEffect(() => {
+        viewStartTimeRef.current = Date.now()
+
+        return () => {
+            // Track view duration when user leaves the page
+            if (userInfo?.id && productId) {
+                const viewDuration = Math.floor((Date.now() - viewStartTimeRef.current) / 1000)
+                trackView({
+                    userId: String(userInfo.id),
+                    productId: Number(productId),
+                    viewDurationSeconds: viewDuration
+                }).catch(err => console.error('Failed to track view:', err))
+            }
+        }
+    }, [productId, userInfo?.id])
+
+    // ---- IMAGE ADAPTER (giữ nguyên UI) ----
+    const galleryImages = useMemo(() => {
+        return (product?.images ?? []).map(img => ({
+            ...img,
+            url: (img as any).imageUrl ?? (img as any).url
         }))
+    }, [product])
+
+    // ---- OPTION UI SOURCE (giữ nguyên UI) ----
+    const variantBlocks = useMemo(() => {
+        if (!product?.options) return []
+        return [
+            {
+                options: product.options.map(op => ({
+                    id: op.id,
+                    optionName: op.name,
+                    isHasImage: op.hasImage,
+                    values: op.values.map(v => ({
+                        id: v.id,
+                        value: v.value,
+                        image: v.imageUrl
+                    }))
+                }))
+            }
+        ]
+    }, [product])
+
+    // ---- AUTO INIT: chọn value đầu tiên của mỗi option (GIỮ UI, chỉ set state) ----
+    useEffect(() => {
+        setSelectedOptions({})
+    }, [product])
+
+    // ---- MAP: optionValueId -> optionId (để khớp combination) ----
+    const valueIdToOptionId = useMemo(() => {
+        const map: Record<number, number> = {}
+        product?.options?.forEach(op => {
+            op.values.forEach(v => {
+                map[v.id] = op.id
+            })
+        })
+        return map
+    }, [product])
+
+    // ---- BASE VARIANT (fallback) ----
+    const baseVariant = useMemo(() => {
+        if (!product?.variants?.length) return undefined
+        return (
+            product.variants.find(v => v.isDefault) ||
+            product.variants.find(v => (v.details?.length ?? 0) === 0) ||
+            product.variants[0]
+        )
+    }, [product])
+
+    // Kiểu Shopee:
+    // - Khi chưa chọn gì -> base
+    // - Khi đã chọn 1 phần -> tìm variant nào chứa TẤT CẢ selections hiện tại trong details
+    //   (partial match). Ưu tiên match có nhiều detail nhất.
+    // - Nếu không có match -> base
+    const matchVariantBySelections = (selections: Record<number, number>) => {
+        if (!product?.variants?.length) return undefined
+
+        const selectedPairs = Object.entries(selections) // [ [optionId, optionValueId], ... ]
+            .map(([opId, valId]) => [Number(opId), Number(valId)] as [number, number])
+
+        // Chưa chọn gì: trả về base
+        if (selectedPairs.length === 0) return baseVariant
+
+        let best: (typeof product.variants)[number] | undefined = undefined
+        let bestScore = -1
+
+        for (const v of product.variants) {
+            const dets = v.details ?? []
+            // build map optionId -> optionValueId của variant
+            const vMap: Record<number, number> = {}
+            dets.forEach(d => {
+                const opId = valueIdToOptionId[d.optionValueId]
+                if (opId) vMap[opId] = d.optionValueId
+            })
+
+            // kiểm tra: mọi selection hiện tại đều nằm trong variant này
+            const allSelectedMatch = selectedPairs.every(([opId, valId]) => vMap[opId] === valId)
+
+            if (!allSelectedMatch) continue
+
+            // score = số detail của variant (càng cụ thể càng ưu tiên)
+            const score = dets.length
+            if (score > bestScore) {
+                best = v
+                bestScore = score
+            }
+        }
+
+        return best ?? baseVariant
     }
 
+    // ---- TÍNH GIÁ HIỂN THỊ (variant ưu tiên; thiếu thì fallback product-level) ----
+    const computeDisplayPricing = (v?: (typeof product.variants)[number]) => {
+        if (v && (v.price != null || v.compareAtPrice != null)) {
+            const price = v.price ?? 0
+            const compare = v.compareAtPrice ?? 0
+            const discountRate = compare > 0 ? Math.max(0, Math.round((1 - price / compare) * 100)) : 0
+            let stockQuantity = v.stockQuantity ?? 0
+            if (v.combinationKey.includes('BASE')) {
+                stockQuantity = 0
+            }
+            const saveAmount = compare > price ? compare - price : 0
+            return { price, compare, discountRate, saveAmount, stockQuantity }
+        }
+        return { price: 0, compare: 0, discountRate: 0, saveAmount: 0, stockQuantity: 0 }
+    }
+
+    // ---- CURRENT VARIANT + PRICING (đầu vào cho UI, KHÔNG đổi giao diện) ----
+    const currentVariant = useMemo(() => {
+        if (!product) return undefined
+        return matchVariantBySelections(selectedOptions)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [product, selectedOptions, valueIdToOptionId])
+
+    const {
+        price: uiPrice,
+        compare: uiCompare,
+        stockQuantity: uiStockQuantity,
+        discountRate: uiDiscountRate,
+        saveAmount: uiSave
+    } = useMemo(() => computeDisplayPricing(currentVariant), [currentVariant])
+
+    const uiSku = currentVariant?.sku ?? (product as any)?.defaultSku ?? ''
+
+    // ---- FAVORITE/REVIEWS SYNC (giữ nguyên) ----
     useEffect(() => {
         const newReviews = reviewData
-
         const isEqual = JSON.stringify(reviews) === JSON.stringify(newReviews)
-
-        if (!isEqual) {
-            setReviews(newReviews)
-        }
+        if (!isEqual) setReviews(newReviews)
     }, [reviewData])
 
     useEffect(() => {
-        if (product && product.variants) {
-            const acc: Record<number, number> = {}
-            product.variants.forEach(variant => {
-                variant.options.forEach(option => {
-                    if (option.values.length > 0) {
-                        acc[option.id] = option.values[0].id
-                    }
-                })
-            })
-            setSelectedOptions(acc)
-        }
-    }, [product])
-
-    useEffect(() => {
         const newCount = favoriteCountData || { isFavorite: false, count: 0 }
-
         const isEqual = JSON.stringify(favoriteCount) === JSON.stringify(newCount)
-
-        if (!isEqual) {
-            setFavoriteCount(newCount)
-        }
+        if (!isEqual) setFavoriteCount(newCount)
     }, [favoriteCountData])
 
     const ProductSection = ({ title, products, viewAll = false }: ProductHotSaleProps) => {
@@ -159,21 +279,14 @@ const ProductDetail = () => {
                         </button>
                     )}
                 </div>
-                <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6'>
+                <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'>
                     {products.slice(0, 4).map((product, index) => (
-                        <ProductCard product={product} key={index} />
+                        <ProductCard product={product} key={index} source='recommendation' />
                     ))}
                 </div>
             </div>
         )
     }
-
-    const features = [
-        { icon: Wifi, title: 'WiFi 6 Support', desc: 'Ultra-fast connectivity' },
-        { icon: Zap, title: 'Smart AI', desc: 'Intelligent automation' },
-        { icon: Shield, title: 'Bank-level Security', desc: '256-bit encryption' },
-        { icon: Smartphone, title: 'Mobile Control', desc: 'iOS & Android apps' }
-    ]
 
     const renderStars = (rating: number, size = 'w-[18px] h-[18px]', spacing = 'space-x-1') => {
         const fullStars = Math.floor(rating)
@@ -193,122 +306,144 @@ const ProductDetail = () => {
         try {
             await navigator.clipboard.writeText(window.location.href)
             setCopied(true)
-
-            if (timeoutRef.current) {
-                clearTimeout(timeoutRef.current)
-            }
-
-            timeoutRef.current = setTimeout(() => {
-                setCopied(false)
-            }, 2000)
+            if (timeoutRef.current) clearTimeout(timeoutRef.current)
+            timeoutRef.current = setTimeout(() => setCopied(false), 2000)
         } catch {}
     }
 
-    const handleAddToCartUnAuth = async (product: IProductGetById) => {
+    const handleOptionChange = (optionId: number, valueId: number) => {
+        setSelectedOptions(prev => ({
+            ...prev,
+            [optionId]: valueId
+        }))
+    }
+
+    const handleAddToCartUnAuth = async (p: IProductGetById) => {
+        // Nếu sản phẩm có options nhưng chưa chọn gì → nhắc chọn
+        const hasOptions = (p.options?.length ?? 0) > 0
+        const variantId = (currentVariant as any)?.id ?? (currentVariant as any)?.variantCombinationId
+        if (hasOptions && !variantId) {
+            toast('Vui lòng chọn biến thể trước khi thêm vào giỏ hàng!', 'error')
+            return
+        }
+
+        const primaryUrl = galleryImages.find(img => (img as any).isPrimary)?.url ?? p.primaryImageUrl ?? ''
+
         await dispatch(
             addToCart({
                 id: generateLocalCartId(
-                    product.id,
+                    p.id,
                     Object.entries(selectedOptions).map(([optionId, optionValueId]) => ({
                         optionId: Number(optionId),
-                        optionValueId: optionValueId
+                        optionValueId,
+                        optionName: p.options.find(op => op.id === Number(optionId))?.name ?? '',
+                        optionValue:
+                            p.options.find(op => op.id === Number(optionId))?.values.find(v => v.id === optionValueId)
+                                ?.value ?? ''
                     }))
                 ),
-                productId: product.id,
-                productName: product.productName,
-                image: product.images.filter(image => image.isPrimary)[0]?.url || '',
-                sku: product.sku || '',
-                originalPrice: product.price,
-                discountRate: product.discountRate,
-                discountPrice: product.discountPrice,
+                productId: p.id,
+                productName: p.name,
+                image: primaryUrl,
+                sku: uiSku, // đã lấy từ currentVariant
+                originalPrice: uiCompare || uiPrice,
+                discountRate: uiDiscountRate,
+                discountPrice: uiPrice,
                 favoriteId: null,
                 isFavorite: false,
-                isSelected: false,
+                isSelected: false, // Add to cart chứ không phải buy now
+                // (tuỳ chọn) lưu kèm variantCombinationId cho dễ sync sau này
+                variantCombinationId: variantId ?? null,
                 variants:
-                    product.variants
-                        ?.map(variant =>
-                            variant.options
-                                .map(op => {
-                                    const selectedValue = op.values.find(val => val.id === selectedOptions[op.id])
-                                    return `${op.optionName}: ${selectedValue?.value}`
-                                })
-                                .join(', ')
-                        )
+                    (p.options ?? [])
+                        .map(op => {
+                            const selectedValue = op.values.find(v => v.id === selectedOptions[op.id])
+                            return `${op.name}: ${selectedValue?.value ?? '—'}`
+                        })
                         .join(', ') || '',
                 quantity: 1,
                 selections: Object.entries(selectedOptions).map(([optionId, optionValueId]) => ({
                     optionId: Number(optionId),
-                    optionValueId: optionValueId
+                    optionValueId
                 }))
-            })
+            } as any) // nếu slice chưa khai báo variantCombinationId thì có thể bỏ dòng này hoặc mở rộng type
         )
 
         toast('Thêm vào giỏ hàng thành công!', 'success')
     }
 
-    const handleBuyNowUnAuth = async (product: IProductGetById) => {
+    const handleBuyNowUnAuth = async (p: IProductGetById) => {
+        const primaryUrl = galleryImages.find(img => (img as any).isPrimary)?.url ?? p.primaryImageUrl ?? ''
         await dispatch(
             addToCart({
                 id: generateLocalCartId(
-                    product.id,
+                    p.id,
                     Object.entries(selectedOptions).map(([optionId, optionValueId]) => ({
                         optionId: Number(optionId),
-                        optionValueId: optionValueId
+                        optionValueId
                     }))
                 ),
-                productId: product.id,
-                productName: product.productName,
-                image: product.images.filter(image => image.isPrimary)[0]?.url || '',
-                sku: product.sku || '',
-                originalPrice: product.price,
-                discountRate: product.discountRate,
-                discountPrice: product.discountPrice,
+                productId: p.id,
+                productName: p.name,
+                image: primaryUrl,
+                sku: uiSku,
+                originalPrice: uiCompare || uiPrice,
+                discountRate: uiDiscountRate,
+                discountPrice: uiPrice,
                 favoriteId: null,
                 isFavorite: false,
-                isSelected: false,
+                variantCombinationId:
+                    (currentVariant as any)?.id ?? (currentVariant as any)?.variantCombinationId ?? null,
+                isSelected: true,
                 variants:
-                    product.variants
-                        ?.map(variant =>
-                            variant.options
-                                .map(op => {
-                                    const selectedValue = op.values.find(val => val.id === selectedOptions[op.id])
-                                    return `${op.optionName}: ${selectedValue?.value}`
-                                })
-                                .join(', ')
-                        )
+                    (product.options ?? [])
+                        .map(op => {
+                            const selectedValue = op.values.find(v => v.id === selectedOptions[op.id])
+                            return `${op.name}: ${selectedValue?.value}`
+                        })
                         .join(', ') || '',
                 quantity: 1,
                 selections: Object.entries(selectedOptions).map(([optionId, optionValueId]) => ({
                     optionId: Number(optionId),
-                    optionValueId: optionValueId
+                    optionValueId
                 }))
             })
         )
         router.push('/user/cart?from-buy=true')
     }
 
-    const handleAddToCart = (productId: number, selections: ICartItem[]) => {
-        const cart: ICartCreate = {
-            productId: productId,
-            quantity: 1,
-            selections: selections
+    const handleAddToCart = async () => {
+        const variantId = (currentVariant as any)?.id ?? (currentVariant as any)?.variantCombinationId
+        if (!variantId) {
+            toast('Vui lòng chọn biến thể trước khi thêm vào giỏ hàng!', 'error')
+            return
         }
-        createCart(cart)
+        if (isAuthChecked && !isAuthenticated) {
+            await handleAddToCartUnAuth(product)
+            return
+        }
+        const payload = { variantCombinationId: variantId, quantity: 1, isSelected: false }
+        createCart(payload)
             .unwrap()
             .then(() => toast('Thêm vào giỏ hàng thành công!', 'success'))
             .catch(() => toast('Thêm vào giỏ hàng thất bại!', 'error'))
     }
 
-    const handleBuyNow = (productId: number, selections: ICartItem[]) => {
-        const cart: ICartCreate = {
-            productId: productId,
-            quantity: 1,
-            selections: selections
+    const handleBuyNow = async () => {
+        const variantId = (currentVariant as any)?.id ?? (currentVariant as any)?.variantCombinationId
+        if (!variantId) {
+            toast('Vui lòng chọn biến thể trước khi mua!', 'error')
+            return
         }
-
-        createCart(cart)
+        if (isAuthChecked && !isAuthenticated) {
+            await handleBuyNowUnAuth(product)
+            return
+        }
+        const payload = { variantCombinationId: variantId, quantity: 1, isSelected: true }
+        createCart(payload)
             .unwrap()
             .then(() => router.push('/user/cart?from-buy=true'))
+            .catch(() => toast('Không thể mua ngay. Vui lòng thử lại!', 'error'))
     }
 
     useEffect(() => {
@@ -317,14 +452,12 @@ const ProductDetail = () => {
 
     const handleFavorite = async () => {
         const snapshot = { ...favoriteCount }
-
         if (favoriteCount.isFavorite) {
             setFavoriteCount(prev => ({ ...prev, isFavorite: false, count: prev.count - 1 }))
-
             try {
                 await deleteFavorite(Number(productId)).unwrap()
             } catch {
-                setFavoriteCount(snapshot) // rollback nếu lỗi
+                setFavoriteCount(snapshot) // rollback
             }
         } else {
             setIsShowFavoriteModal(true)
@@ -337,12 +470,12 @@ const ProductDetail = () => {
         const updated = reviews.map(review => {
             if (review.id !== reviewId) return review
 
-            const isLiked = review.interactionType === 'like'
-            const isDisliked = review.interactionType === 'dislike'
+            const isLiked = review.myInteraction === 'like'
+            const isDisliked = review.myInteraction === 'dislike'
 
-            let newInteractionType: 'like' | 'dislike' | null = review.interactionType
+            let newInteractionType: 'like' | 'dislike' | null = review.myInteraction
 
-            if (type === review.interactionType) {
+            if (type === review.myInteraction) {
                 newInteractionType = null
             } else {
                 newInteractionType = type
@@ -350,7 +483,7 @@ const ProductDetail = () => {
 
             return {
                 ...review,
-                interactionType: newInteractionType,
+                myInteraction: newInteractionType,
                 likes:
                     type === 'like'
                         ? review.likes + (isLiked ? -1 : isDisliked ? 1 : 1)
@@ -385,11 +518,11 @@ const ProductDetail = () => {
                     <div className='flex flex-col lg:flex-row gap-12'>
                         {/* Product Images */}
                         <div className='flex-1 max-w-lg'>
-                            <ImageGallery images={product.images} />
+                            <ImageGallery images={galleryImages} />
                             <div className='flex items-center gap-5 mt-6'>
                                 <button
                                     onClick={() => setIsShowProjectModal(true)}
-                                    className='group flex items-center gap-2 px-4 py-3 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-lg transition-all duration-300 hover:shadow-md'
+                                    className='group flex items-center gap-2 px-4 py-3 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-lg transition-all duration-100 hover:shadow-md'
                                 >
                                     <svg
                                         className='w-[18px] h-[18px] group-hover:scale-110 transition-transform'
@@ -410,7 +543,7 @@ const ProductDetail = () => {
                                 <div className='relative'>
                                     <button
                                         onClick={handleCopyLink}
-                                        className='group flex items-center gap-2 px-4 py-3 bg-green-50 hover:bg-green-100 text-green-600 rounded-lg transition-all duration-300 hover:shadow-md'
+                                        className='group flex items-center gap-2 px-4 py-3 bg-green-50 hover:bg-green-100 text-green-600 rounded-lg transition-all duration-100 hover:shadow-md'
                                     >
                                         <svg
                                             className='w-[18px] h-[18px] group-hover:scale-110 transition-transform'
@@ -438,7 +571,7 @@ const ProductDetail = () => {
                                 <button
                                     className={`group flex items-center ${
                                         favoriteCount.isFavorite ? 'bg-[#e94c4c] text-white' : 'text-[#f11212]'
-                                    } gap-2 px-4 py-[11px] border border-[#f11212] rounded-lg transition-all duration-300 hover:shadow-md`}
+                                    } gap-2 px-4 py-[11px] border border-[#f11212] rounded-lg transition-all duration-100 hover:shadow-md`}
                                     onClick={handleFavorite}
                                 >
                                     <Heart
@@ -455,10 +588,10 @@ const ProductDetail = () => {
                         </div>
 
                         {/* Product Info */}
-                        <div className='flex-1 space-y-6'>
+                        <div className='flex-1'>
                             {/* Title & Stock Status */}
                             <div className='space-y-5 pb-5 border-b border-gray-200'>
-                                <h1 className='text-3xl font-bold text-gray-900'>{product.productName}</h1>
+                                <h1 className='text-3xl font-bold text-gray-900'>{product.name}</h1>
                                 <div className='flex items-center gap-3'>
                                     <span className='inline-flex items-center px-3 py-1.5 rounded-full text-sm font-semibold bg-green-100 text-green-500'>
                                         <div className='w-2 h-2 bg-green-400 rounded-full mr-2'></div>
@@ -485,7 +618,7 @@ const ProductDetail = () => {
 
                                     <div className='flex items-center gap-6 text-sm text-gray-700'>
                                         <div className='flex items-center gap-1.5'>
-                                            <span className='font-medium'>{product.reviewCount}</span>
+                                            <span className='font-medium'>{reviewCount}</span>
                                             <span>{t('COMMON.PRODUCT.REVIEWS')}</span>
                                         </div>
                                         <div className='w-px h-4 bg-gray-300'></div>
@@ -498,59 +631,53 @@ const ProductDetail = () => {
                             </div>
 
                             {/* Price */}
-                            <div className='bg-blue-50 rounded-lg p-6'>
+                            <div className='bg-blue-50 rounded-lg p-6 mt-6'>
                                 <div className='flex items-center gap-5'>
-                                    <div className='text-3xl font-bold text-blue-600'>
-                                        {formatCurrency(product.discountPrice)}
-                                    </div>
+                                    <div className='text-3xl font-bold text-blue-600'>{formatCurrency(uiPrice)}</div>
                                     <div className='text-lg text-gray-500 line-through'>
-                                        {formatCurrency(product.price)}
+                                        {formatCurrency(uiCompare)}
                                     </div>
                                     <div className='bg-gradient-to-r from-red-500 to-pink-500 text-white animate-pulse px-3.5 py-1.5 rounded-full text-sm font-bold flex items-center space-x-1.5 shadow-lg'>
                                         <Flame className='w-4 h-4' />
-                                        <span>-{product.discountRate}%</span>
+                                        <span>-{uiDiscountRate}%</span>
                                     </div>
                                 </div>
                                 <div className='flex items-center gap-5 mt-2'>
                                     <div className='text-green-500 font-medium'>
-                                        {t('COMMON.USER.ECONOMICAL')} {formatCurrency(product.saveAmount)}
+                                        {t('COMMON.USER.ECONOMICAL')} {formatCurrency(uiSave)}
                                     </div>
                                     <p className='text-gray-600'>{t('COMMON.USER.SPECIAL_LAUNCH_PRICE')}</p>
                                 </div>
                             </div>
 
                             {/* Description */}
-                            <p className='text-[#6b7280] leading-relaxed'>{product.description}</p>
+                            <p className='text-[#6b7280] leading-relaxed my-5'>{product.shortDescription}</p>
 
-                            {/* Key Features */}
-                            <div className='grid grid-cols-2 gap-4'>
-                                {features.map((feature, index) => (
-                                    <div
-                                        key={index}
-                                        className='flex items-center gap-3 p-4 bg-white border border-gray-200 rounded-lg hover:border-blue-500 transition-colors'
-                                    >
-                                        <div className='w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center'>
-                                            <feature.icon size={20} className='text-blue-600' />
-                                        </div>
-                                        <div>
-                                            <div className='font-medium text-gray-900 text-sm'>{feature.title}</div>
-                                            <div className='text-xs text-gray-600'>{feature.desc}</div>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
+                            {/* Features */}
+                            {product.features && product.features.length > 0 && (
+                                <div className='space-y-1 border border-blue-200 rounded-xl p-2'>
+                                    <ul className='grid grid-cols-1 sm:grid-cols-2'>
+                                        {product.features.map((feat, index) => (
+                                            <li key={index} className='flex items-center gap-3 px-3 py-1.5 rounded-lg'>
+                                                <span className='w-1.5 h-1.5 rounded-full bg-blue-500'></span>
+                                                <span className='text-gray-800 text-sm font-medium'>
+                                                    {feat.featureName}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
 
-                            {/* Connectivity Options */}
-                            {product.variants &&
-                                product.variants.length > 0 &&
-                                product.variants.map((variant, index) => (
-                                    <div className='space-y-4' key={index}>
-                                        {variant.options.map((option, optionIdx) => (
-                                            <React.Fragment key={optionIdx}>
+                            {variantBlocks.length > 0 &&
+                                variantBlocks.map((variant, index) => (
+                                    <div className='space-y-5 mt-5' key={index}>
+                                        {variant.options.map((option: any, optionIdx: number) => (
+                                            <div key={optionIdx} className='space-y-3'>
                                                 <h3 className='font-semibold text-gray-900'>{option.optionName}</h3>
                                                 <div className='flex flex-wrap gap-4'>
                                                     {!option.isHasImage
-                                                        ? option.values.map((value, valueIdx) => (
+                                                        ? option.values.map((value: any, valueIdx: number) => (
                                                               <button
                                                                   key={valueIdx}
                                                                   onClick={() =>
@@ -565,7 +692,7 @@ const ProductDetail = () => {
                                                                   {value.value}
                                                               </button>
                                                           ))
-                                                        : option.values.map((value, valueIdx) => (
+                                                        : option.values.map((value: any, valueIdx: number) => (
                                                               <button
                                                                   key={valueIdx}
                                                                   onClick={() =>
@@ -597,26 +724,26 @@ const ProductDetail = () => {
                                                               </button>
                                                           ))}
                                                 </div>
-                                            </React.Fragment>
+                                            </div>
                                         ))}
                                     </div>
                                 ))}
 
+                            {uiStockQuantity < 10 && uiStockQuantity > 0 && (
+                                <div className='text-sm font-semibold text-red-500 mt-3'>
+                                    Only {uiStockQuantity} left in stock!
+                                </div>
+                            )}
+
                             {/* Action Buttons */}
-                            <div className='flex gap-6 py-2'>
+                            <div className='flex gap-6 mt-6 pb-1'>
                                 <button
                                     onClick={() =>
                                         isAuthChecked && !isAuthenticated
                                             ? handleAddToCartUnAuth(product)
-                                            : handleAddToCart(
-                                                  product.id,
-                                                  Object.entries(selectedOptions).map(([optionId, optionValueId]) => ({
-                                                      optionId: Number(optionId),
-                                                      optionValueId
-                                                  }))
-                                              )
+                                            : handleAddToCart()
                                     }
-                                    className='flex-1 flex items-center justify-center border border-[1px] border-blue-600 text-blue-600 hover:bg-blue-50 font-semibold py-3 px-6 rounded-lg transition-colors duration-300'
+                                    className='flex-1 flex items-center justify-center border border-[1px] border-blue-600 text-blue-600 hover:bg-blue-50 font-semibold py-3 px-6 rounded-lg transition-colors duration-100'
                                 >
                                     {isAddCartLoading ? (
                                         <Loader2 size={18} className='inline-block mr-2 animate-spin' />
@@ -628,132 +755,17 @@ const ProductDetail = () => {
 
                                 <button
                                     onClick={() =>
-                                        isAuthChecked && !isAuthenticated
-                                            ? handleBuyNowUnAuth(product)
-                                            : handleBuyNow(
-                                                  product.id,
-                                                  Object.entries(selectedOptions).map(([optionId, optionValueId]) => ({
-                                                      optionId: Number(optionId),
-                                                      optionValueId
-                                                  }))
-                                              )
+                                        isAuthChecked && !isAuthenticated ? handleBuyNowUnAuth(product) : handleBuyNow()
                                     }
-                                    className='flex-1 flex items-center justify-center bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors duration-300'
+                                    className='flex-1 flex items-center justify-center bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors duration-100'
                                 >
                                     <ShoppingCart size={18} className='inline-block mr-2' />
                                     {t('COMMON.USER.BUY_NOW')}
                                 </button>
                             </div>
 
-                            {/* Additional Info */}
-                            {/* <div className='bg-gradient-to-br from-blue-50 via-white to-indigo-50 rounded-2xl p-6 border border-blue-100/50 shadow-sm'>
-                        <h4 className='font-semibold text-gray-900 mb-4 flex items-center gap-2'>
-                            <div className='w-6 h-6 bg-blue-600 rounded-lg flex items-center justify-center'>
-                                <svg className='w-3 h-3 text-white' fill='currentColor' viewBox='0 0 24 24'>
-                                    <path d='M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z' />
-                                </svg>
-                            </div>
-                            Premium Benefits
-                        </h4>
-
-                        <div className='grid gap-4'>
-                            <div className='flex items-start gap-4 p-3 bg-white/70 rounded-xl hover:bg-white/90 transition-colors'>
-                                <div className='w-10 h-10 bg-emerald-100 rounded-xl flex items-center justify-center flex-shrink-0'>
-                                    <Shield size={18} className='text-emerald-600' />
-                                </div>
-                                <div className='flex-1'>
-                                    <div className='font-medium text-gray-900 text-sm'>Extended Warranty</div>
-                                    <div className='text-xs text-gray-600 mt-0.5'>
-                                        3-year comprehensive coverage with free repairs
-                                    </div>
-                                </div>
-                                <div className='bg-emerald-100 text-emerald-700 px-2 py-1 rounded-lg text-xs font-medium'>
-                                    FREE
-                                </div>
-                            </div>
-
-                            <div className='flex items-start gap-4 p-3 bg-white/70 rounded-xl hover:bg-white/90 transition-colors'>
-                                <div className='w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center flex-shrink-0'>
-                                    <svg
-                                        className='w-5 h-5 text-blue-600'
-                                        fill='none'
-                                        viewBox='0 0 24 24'
-                                        stroke='currentColor'
-                                    >
-                                        <path
-                                            strokeLinecap='round'
-                                            strokeLinejoin='round'
-                                            strokeWidth={2}
-                                            d='M13 10V3L4 14h7v7l9-11h-7z'
-                                        />
-                                    </svg>
-                                </div>
-                                <div className='flex-1'>
-                                    <div className='font-medium text-gray-900 text-sm'>Express Delivery</div>
-                                    <div className='text-xs text-gray-600 mt-0.5'>
-                                        Next-day delivery for orders over $150
-                                    </div>
-                                </div>
-                                <div className='bg-blue-100 text-blue-700 px-2 py-1 rounded-lg text-xs font-medium'>
-                                    24H
-                                </div>
-                            </div>
-
-                            <div className='flex items-start gap-4 p-3 bg-white/70 rounded-xl hover:bg-white/90 transition-colors'>
-                                <div className='w-10 h-10 bg-purple-100 rounded-xl flex items-center justify-center flex-shrink-0'>
-                                    <svg
-                                        className='w-5 h-5 text-purple-600'
-                                        fill='none'
-                                        viewBox='0 0 24 24'
-                                        stroke='currentColor'
-                                    >
-                                        <path
-                                            strokeLinecap='round'
-                                            strokeLinejoin='round'
-                                            strokeWidth={2}
-                                            d='M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15'
-                                        />
-                                    </svg>
-                                </div>
-                                <div className='flex-1'>
-                                    <div className='font-medium text-gray-900 text-sm'>Hassle-Free Returns</div>
-                                    <div className='text-xs text-gray-600 mt-0.5'>
-                                        60-day return window with prepaid labels
-                                    </div>
-                                </div>
-                                <div className='bg-purple-100 text-purple-700 px-2 py-1 rounded-lg text-xs font-medium'>
-                                    60 DAYS
-                                </div>
-                            </div>
-
-                            <div className='flex items-start gap-4 p-3 bg-white/70 rounded-xl hover:bg-white/90 transition-colors'>
-                                <div className='w-10 h-10 bg-amber-100 rounded-xl flex items-center justify-center flex-shrink-0'>
-                                    <svg
-                                        className='w-5 h-5 text-amber-600'
-                                        fill='none'
-                                        viewBox='0 0 24 24'
-                                        stroke='currentColor'
-                                    >
-                                        <path
-                                            strokeLinecap='round'
-                                            strokeLinejoin='round'
-                                            strokeWidth={2}
-                                            d='M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192L5.636 18.364M12 12h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z'
-                                        />
-                                    </svg>
-                                </div>
-                                <div className='flex-1'>
-                                    <div className='font-medium text-gray-900 text-sm'>24/7 Tech Support</div>
-                                    <div className='text-xs text-gray-600 mt-0.5'>
-                                        Expert assistance via chat, call, or video
-                                    </div>
-                                </div>
-                                <div className='bg-amber-100 text-amber-700 px-2 py-1 rounded-lg text-xs font-medium'>
-                                    LIVE
-                                </div>
-                            </div>
-                        </div>
-                    </div> */}
+                            {/* Additional Info (giữ nguyên, đang comment) */}
+                            {/* ... */}
                         </div>
                     </div>
 
@@ -761,7 +773,7 @@ const ProductDetail = () => {
                         <div className='flex border-b border-gray-200'>
                             <button
                                 onClick={() => setActiveTab('info')}
-                                className={`flex items-center gap-3 px-6 py-4 font-semibold transition-all duration-200 ${
+                                className={`flex items-center gap-3 px-6 py-4 font-semibold ${
                                     activeTab === 'info'
                                         ? 'bg-blue-600 text-white border-blue-600'
                                         : 'text-gray-600 hover:bg-gray-50 hover:text-blue-600'
@@ -772,7 +784,7 @@ const ProductDetail = () => {
                             </button>
                             <button
                                 onClick={() => setActiveTab('reviews')}
-                                className={`flex items-center gap-3 px-6 py-4 font-semibold transition-all duration-200 ${
+                                className={`flex items-center gap-3 px-6 py-4 font-semibold ${
                                     activeTab === 'reviews'
                                         ? 'bg-blue-600 text-white border-blue-600'
                                         : 'text-gray-600 hover:bg-gray-50 hover:text-blue-600'
@@ -794,7 +806,7 @@ const ProductDetail = () => {
                             {activeTab === 'reviews' && (
                                 <div className='space-y-6 p-6'>
                                     {/* Rating Summary */}
-                                    <div className='flex flex-col lg:flex-row justify-center items-center gap-8 md:gap-20 py-6'>
+                                    <div className='flex flex-col lg:flex-row justify-center items-center gap-8 md:gap-6 py-2'>
                                         {/* Overall Rating */}
                                         <div className='text-center space-y-4'>
                                             <p className='text-lg font-semibold text-gray-700'>
@@ -861,10 +873,10 @@ const ProductDetail = () => {
                                                                 {review.fullName}
                                                             </p>
                                                             <p className='text-sm mt-1 text-gray-500'>
-                                                                {formatTime(review.reviewDate)}
+                                                                {formatTime(review.createdAt)}
                                                             </p>
                                                             <p className='text-sm mt-0.5 text-gray-500'>
-                                                                {formatDate(review.reviewDate)}
+                                                                {formatDate(review.createdAt)}
                                                             </p>
                                                         </div>
                                                     </div>
@@ -875,9 +887,9 @@ const ProductDetail = () => {
                                                         <p className='text-gray-700 leading-relaxed'>
                                                             {review.comment}
                                                         </p>
-                                                        {review.images && review.images.length > 0 && (
+                                                        {review.imageUrls && review.imageUrls.length > 0 && (
                                                             <ImageGalleryThumbnail
-                                                                images={review.images.map((image, index) => ({
+                                                                images={review.imageUrls.map((image, index) => ({
                                                                     id: index,
                                                                     src: image,
                                                                     alt: image.split('/').pop() || 'Image'
@@ -895,7 +907,7 @@ const ProductDetail = () => {
                                                             >
                                                                 <ThumbsUp
                                                                     className={`w-4 h-4 ${
-                                                                        review.interactionType === 'like' &&
+                                                                        review.myInteraction === 'like' &&
                                                                         'fill-green-500'
                                                                     }`}
                                                                 />
@@ -912,7 +924,7 @@ const ProductDetail = () => {
                                                             >
                                                                 <ThumbsDown
                                                                     className={`w-4 h-4 ${
-                                                                        review.interactionType === 'dislike' &&
+                                                                        review.myInteraction === 'dislike' &&
                                                                         'fill-red-500'
                                                                     }`}
                                                                 />
@@ -930,7 +942,7 @@ const ProductDetail = () => {
                                     )}
 
                                     <EnhancedPagination
-                                        totalItems={reviewsResponse.data.totalRecords}
+                                        totalItems={reviewsResponse?.data?.totalItems || 0}
                                         itemsPerPage={5}
                                         currentPage={pageNumber}
                                         onPageChange={value => setPageNumber(value)}
@@ -949,8 +961,8 @@ const ProductDetail = () => {
                             optionId: Number(optionId),
                             optionValueId
                         }))}
-                        productName={product.productName}
-                        currentPrice={product.price}
+                        productName={product.name}
+                        currentPrice={uiPrice}
                     />
 
                     <FavoriteFormModal
@@ -961,8 +973,8 @@ const ProductDetail = () => {
                             optionId: Number(optionId),
                             optionValueId
                         }))}
-                        productName={product.productName}
-                        currentPrice={product.price}
+                        productName={product.name}
+                        currentPrice={uiPrice}
                         onChange={() => {
                             setFavoriteCount(prev => ({ ...prev, isFavorite: true, count: prev.count + 1 }))
                             refetchFavoriteCount()
@@ -985,14 +997,14 @@ type RatingBarProps = {
 }
 
 const RatingBar = ({ label, value, total }: RatingBarProps) => {
-    const valuePercentage = Math.round((value / total) * 100)
+    const valuePercentage = Math.round((value / (total || 1)) * 100)
 
     return (
         <div className='flex items-center gap-5'>
             <span className='font-medium text-gray-700 w-12'>{label}</span>
             <div className='flex-1 bg-gray-200 rounded-full h-2 overflow-hidden'>
                 <div
-                    className='bg-blue-600 h-2 rounded-full transition-all duration-300'
+                    className='bg-blue-600 h-2 rounded-full transition-all duration-100'
                     style={{ width: `${valuePercentage}%` }}
                 />
             </div>

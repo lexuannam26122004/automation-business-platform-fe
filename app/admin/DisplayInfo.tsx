@@ -43,12 +43,12 @@ function Page({ dataResponse }: IPageProps) {
 
     // const { data: responseData, isLoading } = useStatsDisplayQuery(currentDate.toISOString().split('T')[0])
 
-    const revenue = dataResponse?.data?.statsByDay[0]?.revenue || 0
-    const orders = dataResponse?.data?.statsByDay[0]?.orders || 0
-    const newCustomers = dataResponse?.data?.statsByDay[0]?.newCustomers || 0
-    const revenuePercent = dataResponse?.data?.rate.revenue
-    const ordersPercent = dataResponse?.data?.rate.orders
-    const newCustomersPercent = dataResponse?.data?.rate.newCustomers
+    const revenue = dataResponse?.data?.statsByDay?.[0]?.revenue || 0
+    const orders = dataResponse?.data?.statsByDay?.[0]?.orders || 0
+    const newCustomers = dataResponse?.data?.statsByDay?.[0]?.newCustomers || 0
+    const revenuePercent = dataResponse?.data?.rate?.revenue || 0
+    const ordersPercent = dataResponse?.data?.rate?.orders || 0
+    const newCustomersPercent = dataResponse?.data?.rate?.newCustomers || 0
     const { theme } = useTheme()
 
     const getOption = (data: number[], color: string) => {

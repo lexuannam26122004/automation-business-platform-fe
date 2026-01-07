@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { useToast } from '@/hooks/useToast'
 import { useCreateReviewMutation } from '@/services/ReviewService'
 import uploadImageToCloudinary from '@/common/uploadImageToCloudinary'
+import { GoogleGenAI } from '@google/genai'
 
 interface ReviewFormModalProps {
     isOpen: boolean
@@ -26,7 +27,8 @@ export default function ReviewFormModal({
     onClose,
     productId,
     productName,
-    currentPrice
+    currentPrice,
+    onChange
 }: ReviewFormModalProps) {
     const [rating, setRating] = useState(0)
     const [hoverRating, setHoverRating] = useState(0)
@@ -36,6 +38,14 @@ export default function ReviewFormModal({
     const toast = useToast()
     const { t } = useTranslation()
     const [createReview] = useCreateReviewMutation()
+
+    const getLocalTimeString = () => {
+        const now = new Date()
+        const pad = n => n.toString().padStart(2, '0')
+        return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(
+            now.getMinutes()
+        )}:${pad(now.getSeconds())}`
+    }
 
     const handleSubmit = async () => {
         if (rating === 0) {
@@ -50,11 +60,53 @@ export default function ReviewFormModal({
 
         setIsLoading(true)
 
-        const updatedImages = []
+        // Gửi yêu cầu kiểm duyệt nội dung lên AI
+        try {
+            const ai = new GoogleGenAI({
+                apiKey: process.env.NEXT_PUBLIC_GEMINI_API_KEY || ''
+            })
 
+            const prompt = `Bạn là một AI kiểm duyệt nội dung đánh giá sản phẩm. Hãy đánh giá độ phù hợp của nội dung người dùng nhập.
+Nếu chứa từ ngữ tục tĩu, xúc phạm, kỳ thị hoặc phản cảm thì trả về JSON: {"status": "rejected", "reason": "lý do rõ ràng"}.
+Nếu ổn, trả về JSON: {"status": "accepted"}. 
+CHỈ trả về JSON thuần túy, KHÔNG được thêm markdown, code block, hay bất kỳ ký tự nào khác.
+
+Nội dung đánh giá: "${comment}"`
+
+            const response = await ai.models.generateContent({
+                model: 'gemini-2.5-flash',
+                contents: prompt
+            })
+
+            let moderationContent = response.text || ''
+
+            moderationContent = moderationContent
+                .replace(/```json?\n?/g, '')
+                .replace(/```/g, '')
+                .trim()
+
+            let verdict
+            try {
+                verdict = JSON.parse(moderationContent)
+            } catch {
+                throw new Error('Kết quả kiểm duyệt không hợp lệ.')
+            }
+
+            if (verdict.status === 'rejected') {
+                toast(`Nội dung không được chấp nhận: ${verdict.reason}`, 'error')
+                setIsLoading(false)
+                return
+            }
+        } catch {
+            toast('Không thể kiểm duyệt nội dung. Vui lòng thử lại sau.', 'error')
+            setIsLoading(false)
+            return
+        }
+
+        // Nếu vượt qua kiểm duyệt thì tiếp tục upload ảnh và gửi đánh giá
+        const updatedImages = []
         for (const image of images) {
             if (image.file) {
-                // Tải lên hình ảnh lên Cloudinary hoặc hệ thống lưu trữ bạn dùng
                 const uploadedUrl = await uploadImageToCloudinary(image.file)
                 if (!uploadedUrl) {
                     toast(t('COMMON.UPLOAD_IMAGE_FAIL'), 'error')
@@ -68,24 +120,22 @@ export default function ReviewFormModal({
         }
 
         const reviewData = {
-            reviewDate: new Date().toISOString(),
+            reviewDate: getLocalTimeString(),
             productId,
             rating,
             comment: comment.trim(),
-            images: updatedImages.length > 0 ? updatedImages : undefined // Chỉ gán nếu có hình ảnh đã được tải lên
+            images: updatedImages.length > 0 ? updatedImages : undefined
         }
 
         try {
-            await createReview(reviewData)
-                .unwrap()
-                .then(() => {
-                    toast('Đánh giá sản phẩm thành công', 'success')
-                })
+            await createReview(reviewData).unwrap()
+            toast('Đánh giá sản phẩm thành công', 'success')
+            onChange?.()
+            onClose()
         } catch {
             toast('Đánh giá sản phẩm thất bại', 'error')
         } finally {
             setIsLoading(false)
-            onClose()
         }
     }
 
@@ -118,7 +168,7 @@ export default function ReviewFormModal({
     return (
         <div>
             <div className='fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50'>
-                <div className='bg-white rounded-xl shadow-xl w-full max-w-md mx-4 max-h-[90vh] overflow-y-auto'>
+                <div className='bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 max-h-[90vh] overflow-y-auto'>
                     {/* Header */}
                     <div className='px-6 py-4 border-b flex items-center justify-between'>
                         <h2 className='font-bold text-[18px] text-gray-800 flex items-center'>

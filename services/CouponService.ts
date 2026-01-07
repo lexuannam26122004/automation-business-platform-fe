@@ -5,7 +5,8 @@ import { IResponse } from '@/models/Common'
 
 export const CouponApis = createApi({
     reducerPath: 'CouponApis',
-    baseQuery: createBaseQuery('admin/coupon'),
+    baseQuery: createBaseQuery('coupons'),
+    tagTypes: ['Coupon', 'CouponTypeCount'],
     endpoints: builder => ({
         searchCoupon: builder.query<IResponse, ICouponFilter>({
             query: filter => {
@@ -24,27 +25,31 @@ export const CouponApis = createApi({
 
                 const queryString = params.toString()
                 return queryString ? `?${queryString}` : ''
-            }
+            },
+            providesTags: ['Coupon']
         }),
         createCoupon: builder.mutation<void, ICouponCreate>({
             query: body => ({
                 url: ``,
                 method: 'POST',
                 body: body
-            })
+            }),
+            invalidatesTags: ['Coupon', 'CouponTypeCount']
         }),
         updateCoupon: builder.mutation<void, { id: number; data: ICouponUpdate }>({
             query: ({ id, data }) => ({
                 url: `${id}`,
                 method: 'PUT',
                 body: data
-            })
+            }),
+            invalidatesTags: ['Coupon', 'CouponTypeCount']
         }),
         deleteCoupon: builder.mutation<void, number>({
             query: id => ({
                 url: `${id}`,
                 method: 'DELETE'
-            })
+            }),
+            invalidatesTags: ['Coupon', 'CouponTypeCount']
         }),
         getByIdCoupon: builder.query<IResponse, number>({
             query: id => `${id}`
@@ -68,7 +73,8 @@ export const CouponApis = createApi({
             }
         }),
         getCountType: builder.query<IResponse, void>({
-            query: () => '/type-count'
+            query: () => '/type-count',
+            providesTags: ['CouponTypeCount']
         }),
         getStatisticOrdersByCoupon: builder.query<IResponse, number>({
             query: id => `/${id}/statistic-by-coupon`

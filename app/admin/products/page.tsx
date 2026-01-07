@@ -60,13 +60,13 @@ function Page() {
         level: 2
     })
 
-    const categories = Array.isArray(categoryResponse?.data?.records)
-        ? (categoryResponse?.data?.records as ICategory[])
+    const categories = Array.isArray(categoryResponse?.data?.items)
+        ? (categoryResponse?.data?.items as ICategory[])
         : []
 
-    const productData = (dataResponse?.data?.records as IProduct[]) || []
+    const productData = (dataResponse?.data?.items as IProduct[]) || []
 
-    const totalRecords = (dataResponse?.data?.totalRecords as number) || 0
+    const totalRecords = (dataResponse?.data?.totalItems as number) || 0
 
     const inStockCount = countResponse?.data?.inStockCount || 0
     const outOfStockCount = countResponse?.data?.outOfStockCount || 0

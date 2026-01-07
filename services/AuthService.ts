@@ -5,7 +5,7 @@ import { IResponse } from '@/models/Common'
 
 export const AuthApis = createApi({
     reducerPath: 'AuthApis',
-    baseQuery: createBaseQuery('admin/auth'),
+    baseQuery: createBaseQuery('auth'),
     endpoints: builder => ({
         getAuthMe: builder.query<IResponse, void>({
             query: () => '/me'

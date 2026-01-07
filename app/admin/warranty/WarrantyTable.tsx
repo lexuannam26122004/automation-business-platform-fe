@@ -10,8 +10,7 @@ import {
     TableCell,
     TableHead,
     TableContainer,
-    TableSortLabel,
-    Avatar
+    TableSortLabel
 } from '@mui/material'
 import { CheckCircleIcon, Edit, EyeIcon, ShieldPlus, Trash2, XCircleIcon } from 'lucide-react'
 import { useState } from 'react'
@@ -42,28 +41,6 @@ function getStatusTextColor(status: boolean): string {
         return 'var(--text-color-success)'
     }
 }
-
-const avatars = [
-    'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-1.webp',
-    'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-2.webp',
-    'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-3.webp',
-    'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-4.webp',
-    'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-5.webp',
-    'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-6.webp',
-    'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-7.webp',
-    'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-8.webp',
-    'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-9.webp',
-    'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-10.webp',
-    'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-11.webp',
-    'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-12.webp',
-    'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-13.webp',
-    'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-14.webp',
-    'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-15.webp',
-    'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-16.webp',
-    'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-17.webp',
-    'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-18.webp',
-    'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-19.webp'
-]
 
 interface IProps {
     data: IWarranty[]
@@ -117,9 +94,9 @@ function DataTable({ data, setFilter }: IProps) {
                         >
                             <TableCell sx={{ padding: '16px 30px 16px 24px' }}>
                                 <TableSortLabel
-                                    active={'fullName' === orderBy}
-                                    direction={orderBy === 'fullName' ? order : 'asc'}
-                                    onClick={() => handleSort('fullName')}
+                                    active={'orderCode' === orderBy}
+                                    direction={orderBy === 'orderCode' ? order : 'asc'}
+                                    onClick={() => handleSort('orderCode')}
                                     sx={{
                                         '& .MuiTableSortLabel-icon': {
                                             color: 'var(--text-color) !important'
@@ -137,7 +114,7 @@ function DataTable({ data, setFilter }: IProps) {
                                             whiteSpace: 'nowrap'
                                         }}
                                     >
-                                        {t('COMMON.WARRANTY.CUSTOMER_NAME')}
+                                        {t('COMMON.WARRANTY.ORDER_ID')}
                                     </Typography>
                                 </TableSortLabel>
                             </TableCell>
@@ -245,7 +222,7 @@ function DataTable({ data, setFilter }: IProps) {
                     <TableBody>
                         {data &&
                             data.map((row: IWarranty, index: number) => {
-                                const status = new Date(row.warrantyEnd) > new Date() ? false : true
+                                const isExpired = new Date(row.warrantyEnd) < new Date()
                                 return (
                                     <TableRow
                                         key={index}
@@ -268,51 +245,19 @@ function DataTable({ data, setFilter }: IProps) {
                                                 padding: '0 24px'
                                             }}
                                         >
-                                            <Box display='flex' alignItems='center' gap='10px'>
-                                                <Avatar
-                                                    sx={{
-                                                        width: '40px',
-                                                        height: '40px',
-                                                        borderRadius: '50%'
-                                                    }}
-                                                    src={row.avatarPath || avatars[index]}
-                                                />
-                                                <Box
-                                                    display='flex'
-                                                    alignItems='left'
-                                                    sx={{
-                                                        gap: '2px',
-                                                        flexDirection: 'column'
-                                                    }}
-                                                >
-                                                    <Typography
-                                                        sx={{
-                                                            fontSize: '15px',
-                                                            maxWidth: '280px',
-                                                            overflow: 'hidden',
-                                                            textOverflow: 'ellipsis',
-                                                            whiteSpace: 'nowrap',
-                                                            fontWeight: 'bold',
-                                                            color: 'var(--primary-color)'
-                                                        }}
-                                                    >
-                                                        {row.fullName}
-                                                    </Typography>
-
-                                                    <Typography
-                                                        sx={{
-                                                            color: 'var(--label-title-color)',
-                                                            fontSize: '12px',
-                                                            maxWidth: '280px',
-                                                            overflow: 'hidden',
-                                                            textOverflow: 'ellipsis',
-                                                            whiteSpace: 'nowrap'
-                                                        }}
-                                                    >
-                                                        {row.phoneNumber}
-                                                    </Typography>
-                                                </Box>
-                                            </Box>
+                                            <Typography
+                                                sx={{
+                                                    fontSize: '15px',
+                                                    maxWidth: '280px',
+                                                    overflow: 'hidden',
+                                                    textOverflow: 'ellipsis',
+                                                    whiteSpace: 'nowrap',
+                                                    fontWeight: 'bold',
+                                                    color: 'var(--primary-color)'
+                                                }}
+                                            >
+                                                {row.orderCode}
+                                            </Typography>
                                         </TableCell>
 
                                         <TableCell sx={{ borderColor: 'var(--border-color)', borderStyle: 'dashed' }}>
@@ -335,7 +280,7 @@ function DataTable({ data, setFilter }: IProps) {
                                             sx={{
                                                 borderColor: 'var(--border-color)',
                                                 borderStyle: 'dashed',
-                                                maxWidth: '2850px',
+                                                maxWidth: '280px',
                                                 whiteSpace: 'nowrap',
                                                 overflow: 'hidden',
                                                 textOverflow: 'ellipsis',
@@ -397,21 +342,21 @@ function DataTable({ data, setFilter }: IProps) {
                                                     maxWidth: '160px',
                                                     margin: 'auto',
                                                     padding: '7px 15px',
-                                                    border: getBorderColor(status),
+                                                    border: getBorderColor(!isExpired),
                                                     display: 'flex',
                                                     alignItems: 'center',
                                                     gap: '10px',
                                                     justifyContent: 'left',
-                                                    backgroundColor: getStatusBgColor(status)
+                                                    backgroundColor: getStatusBgColor(!isExpired)
                                                 }}
                                             >
-                                                {status ? (
+                                                {!isExpired ? (
                                                     <CheckCircleIcon
                                                         style={{
                                                             width: 16,
                                                             height: 16,
                                                             marginRight: 1,
-                                                            color: getStatusTextColor(status)
+                                                            color: getStatusTextColor(!isExpired)
                                                         }}
                                                     />
                                                 ) : (
@@ -420,7 +365,7 @@ function DataTable({ data, setFilter }: IProps) {
                                                             width: 16,
                                                             height: 16,
                                                             marginRight: 1,
-                                                            color: getStatusTextColor(status)
+                                                            color: getStatusTextColor(!isExpired)
                                                         }}
                                                     />
                                                 )}
@@ -428,16 +373,16 @@ function DataTable({ data, setFilter }: IProps) {
                                                     sx={{
                                                         fontSize: '13px',
                                                         overflow: 'hidden',
-                                                        color: getStatusTextColor(status),
+                                                        color: getStatusTextColor(!isExpired),
                                                         width: 'auto',
                                                         fontWeight: 'bold',
                                                         textOverflow: 'ellipsis',
                                                         whiteSpace: 'nowrap'
                                                     }}
                                                 >
-                                                    {status
-                                                        ? t('COMMON.WARRANTY.IN_WARRANTY')
-                                                        : t('COMMON.WARRANTY.OUT_OF_WARRANTY')}
+                                                    {!isExpired
+                                                        ? t('COMMON.WARRANTY.ACTIVE')
+                                                        : t('COMMON.WARRANTY.EXPIRED')}
                                                 </Typography>
                                             </Box>
                                         </TableCell>

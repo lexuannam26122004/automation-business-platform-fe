@@ -47,17 +47,17 @@ export default function DisplayInfo({ dataResponse }: IProps) {
     const totalDiscount = dataResponse?.data?.statsByDay?.totalDiscount || 0
     const grossProfit = dataResponse?.data?.statsByDay?.grossProfit || 0
 
-    const quotationsSentRate = dataResponse?.data?.rate?.quotationsSentRate
-    const quotationConvertedRate = dataResponse?.data?.rate?.quotationConvertedRate
-    const totalDiscountRate = dataResponse?.data?.rate?.totalDiscountRate
-    const grossProfitRate = dataResponse?.data?.rate?.grossProfitRate
+    const quotationsSentRate = dataResponse?.data?.rate?.quotationsSentRate || 0
+    const quotationConvertedRate = dataResponse?.data?.rate?.quotationConvertedRate || 0
+    const totalDiscountRate = dataResponse?.data?.rate?.totalDiscountRate || 0
+    const grossProfitRate = dataResponse?.data?.rate?.grossProfitRate || 0
 
     const revenue = dataResponse?.data?.statsByDay?.revenue || 0
     const orders = dataResponse?.data?.statsByDay?.orders || 0
-    const revenueRate = dataResponse?.data?.rate?.revenueRate
-    const ordersRate = dataResponse?.data?.rate?.ordersRate
+    const revenueRate = dataResponse?.data?.rate?.revenueRate || 0
+    const ordersRate = dataResponse?.data?.rate?.ordersRate || 0
 
-    const dataSet = dataResponse?.data?.weekData
+    const dataSet = dataResponse?.data?.weekData || []
 
     const getOption = (data: number[], color: string) => {
         return {

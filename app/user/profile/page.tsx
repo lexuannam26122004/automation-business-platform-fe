@@ -8,7 +8,7 @@ export default function UserOrders() {
     const [isAuthChecked, setIsAuthChecked] = useState(false)
 
     useEffect(() => {
-        const token = sessionStorage.getItem('auth_token')
+        const token = localStorage.getItem('accessToken')
         if (token) {
             setIsAuthenticated(true)
         }

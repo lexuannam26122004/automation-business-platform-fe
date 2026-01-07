@@ -2,11 +2,11 @@ import { IFilter } from './Common'
 
 export interface ICategory {
     id: number
-    categoryName: string
+    name: string
     description?: string
     parentId?: number
     level: number
-    order: number
+    orderIndex: number
     isExpanded?: boolean
     children?: ICategory[]
 }

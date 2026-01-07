@@ -79,7 +79,7 @@ export default function QuotationDetailPage() {
     const { data: quotationResponse, isLoading } = useGetByIdQuotationQuery(quotationCode)
     const [updateResponsibleEmployee] = useUpdateResponsibleEmployeeMutation()
     const { data: employeeResponse } = useSearchEmployeeQuery({ pageSize: 20, pageNumber: 1 })
-    const employees = employeeResponse?.data.records as IEmployee[]
+    const employees = employeeResponse?.data.items as IEmployee[]
     const toast = useToast()
 
     const quotationDetail = quotationResponse?.data as IQuotationDetail

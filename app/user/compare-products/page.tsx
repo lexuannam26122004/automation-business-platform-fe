@@ -58,7 +58,7 @@ const AIProductComparison = () => {
         )
     }
 
-    const OPENROUTER_API_KEY = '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'
+    const OPENROUTER_API_KEY = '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'
 
     const createComparisonPrompt = (product1, product2, userNeeds) => {
         return [
@@ -604,7 +604,7 @@ Trả về chính xác theo cấu trúc HTML đã hướng dẫn, BẮT BUỘC L
             {/* Products Side by Side */}
             <div className='grid lg:grid-cols-2 gap-6 mb-6'>
                 {product1 ? (
-                    <ProductCard product={product1} />
+                    <ProductCard product={product1} source='compare' />
                 ) : (
                     <div
                         className={`p-6 flex flex-col items-center justify-center rounded-[15px] w-full shadow-[0_4px_16px_rgba(0,0,0,0.1)] hover:shadow-[0_4px_16px_rgba(0,0,0,0.15)] bg-[var(--background-color-item)] transition-all duration-300 overflow-hidden`}
@@ -618,7 +618,7 @@ Trả về chính xác theo cấu trúc HTML đã hướng dẫn, BẮT BUỘC L
                 )}
 
                 {product2 ? (
-                    <ProductCard product={product2} />
+                    <ProductCard product={product2} source='compare' />
                 ) : (
                     <div
                         className={`p-6 flex flex-col items-center justify-center rounded-[15px] w-full shadow-[0_4px_16px_rgba(0,0,0,0.1)] hover:shadow-[0_4px_16px_rgba(0,0,0,0.15)] bg-[var(--background-color-item)] transition-all duration-300 overflow-hidden`}

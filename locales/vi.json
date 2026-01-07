@@ -283,9 +283,13 @@
             "TITLE": "Bảo hành",
             "ALL": "Tất cả",
             "SEARCH": "Tìm kiếm theo Mã đơn hàng, Số điện thoại, Số serial",
+            "SEARCH_PLACEHOLDER": "Tìm kiếm theo số serial, tên sản phẩm...",
             "IN_WARRANTY_DESC": "Sản phẩm còn bảo hành",
             "OUT_OF_WARRANTY_DESC": "Sản phẩm không còn bảo hành",
             "STATUS": "Trạng thái",
+            "ACTIVE": "Đang bảo hành",
+            "EXPIRED": "Hết hạn",
+            "CLAIMED": "Đã yêu cầu",
             "WARRANTY_PERIOD": "Thời gian bảo hành",
             "HISTORY_WARRANTY": "Lịch sử bảo hành",
             "DESCRIPTION": "Mô tả",
@@ -967,7 +971,8 @@
             "PRICE_5M_10M": "5 - 10 triệu",
             "PRICE_10M_50M": "10 - 50 triệu",
             "PRICE_ABOVE_50M": "Trên 50 triệu",
-            "SEE_ALL": "Xem tất cả"
+            "SEE_ALL": "Xem tất cả",
+            "MANAGE_ADDRESSES": "Quản lý địa chỉ"
         }
     }
 }

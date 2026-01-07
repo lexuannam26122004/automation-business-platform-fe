@@ -4,7 +4,7 @@ import React from 'react'
 import { Truck, Package, NotepadText, Banknote, Star, Clock, CreditCard, Hourglass, ArrowUpRight } from 'lucide-react'
 import { IOrderDetail } from '@/models/Order'
 import { useTranslation } from 'react-i18next'
-import { formatCurrency } from '@/common/format'
+import { formatCurrency, formatDate, formatTime } from '@/common/format'
 import { useGetByIdOrderQuery } from '@/services/UserOrderService'
 import { usePathname, useRouter } from 'next/navigation'
 import Loading from '@/components/Loading'
@@ -13,57 +13,9 @@ import { useSelector } from 'react-redux'
 import { userSelector } from '@/redux/slices/userSlice'
 import ForbiddenAccess from '@/components/ForbiddenAccess'
 import { useToast } from '@/hooks/useToast'
-import { useCreateVnpayUrlMutation } from '@/services/PaymentService'
+import { useCreateVnpayUrlMutation, useCreateStripeCheckoutMutation } from '@/services/PaymentService'
 import ReviewFormModal from '@/components/ReviewFormModal'
 import { IOrderItem } from '@/models/OrderItem'
-
-function getStatusBgColor(status: string): string {
-    if (status === 'cancelled') {
-        return 'var(--background-color-cancel-selected)'
-    } else if (status === 'delivered') {
-        return 'var(--background-color-success-selected)'
-    } else if (status === 'pending') {
-        return 'var(--background-color-pending-selected)'
-    } else if (status === 'returned') {
-        return 'var(--background-color-silver-selected)'
-    } else if (status === 'processing') {
-        return 'var(--background-color-pink-selected)'
-    } else {
-        return 'var(--background-color-blue-selected)'
-    }
-}
-
-function getBorderColor(status: string): string {
-    if (status === 'cancelled') {
-        return 'var(--border-color-cancel-selected)'
-    } else if (status === 'delivered') {
-        return 'var(--border-color-success-selected)'
-    } else if (status === 'pending') {
-        return 'var(--border-color-pending-selected)'
-    } else if (status === 'returned') {
-        return 'var(--border-color-silver-selected)'
-    } else if (status === 'processing') {
-        return 'var(--border-color-pink-selected)'
-    } else {
-        return 'var(--border-color-blue-selected)'
-    }
-}
-
-function getStatusTextColor(status: string): string {
-    if (status === 'cancelled') {
-        return 'var(--text-color-cancel-selected)'
-    } else if (status === 'delivered') {
-        return 'var(--text-color-success-selected)'
-    } else if (status === 'pending') {
-        return 'var(--text-color-pending-selected)'
-    } else if (status === 'returned') {
-        return 'var(--text-color-silver-selected)'
-    } else if (status === 'processing') {
-        return 'var(--text-color-pink-selected)'
-    } else {
-        return 'var(--text-color-blue-selected)'
-    }
-}
 
 export default function OrderDetailPage() {
     const { t } = useTranslation('common')
@@ -73,7 +25,9 @@ export default function OrderDetailPage() {
     const orderId = String(pathName.split('/').pop())
     const [isShowReviewForm, setIsShowReviewForm] = React.useState(false)
     const [selectedProduct, setSelectedProduct] = React.useState<IOrderItem>(null)
+    const [reviewedProducts, setReviewedProducts] = React.useState<Set<string>>(new Set())
     const [createVnpayUrl] = useCreateVnpayUrlMutation()
+    const [createStripeCheckout] = useCreateStripeCheckoutMutation()
 
     const { data: orderDetailResponse, isLoading, error: errorOrderDetail } = useGetByIdOrderQuery(orderId)
 
@@ -104,7 +58,7 @@ export default function OrderDetailPage() {
     const handleCheckoutVnPay = async () => {
         try {
             const res = await createVnpayUrl({
-                orderCode: orderId,
+                orderCode: orderDetail.orderCode,
                 amount: Math.ceil(orderDetail.totalAmount)
             }).unwrap()
 
@@ -112,7 +66,37 @@ export default function OrderDetailPage() {
                 router.push(res.paymentUrl)
             }
         } catch (err) {
-            toast(err?.data?.detail, 'error')
+            err.data?.errors?.map((error: any) => toast(t(error.key), 'error'))
+        }
+    }
+
+    const handleCheckoutStripe = async () => {
+        try {
+            const res = await createStripeCheckout({
+                orderCode: orderDetail.orderCode,
+                amount: Math.ceil(orderDetail.totalAmount)
+            }).unwrap()
+
+            if (res.checkoutUrl) {
+                router.push(res.checkoutUrl)
+            }
+        } catch (err) {
+            err.data?.errors?.map((error: any) => toast(t(error.key), 'error'))
+        }
+    }
+
+    const getStatusDetails = (status: string) => {
+        const statusMap = {
+            processing: { label: t('COMMON.ORDER.PROCESSING'), bgColor: '#f32160' },
+            pending: { label: t('COMMON.ORDER.PENDING'), bgColor: '#ff9800' },
+            shipping: { label: t('COMMON.ORDER.SHIPPING'), bgColor: '#03a9f4' },
+            delivered: { label: t('COMMON.ORDER.DELIVERED'), bgColor: '#15cf23' },
+            cancelled: { label: t('COMMON.ORDER.CANCELLED'), bgColor: '#ff5630' },
+            returned: { label: t('COMMON.ORDER.RETURNED'), bgColor: '#607d8b' }
+        }
+        return {
+            ...(statusMap[status] || statusMap['returned']),
+            textColor: '#fff'
         }
     }
 
@@ -130,47 +114,39 @@ export default function OrderDetailPage() {
                         <div className='flex items-center justify-between mb-6'>
                             <div className='flex items-center gap-5'>
                                 <div className='flex items-center space-x-5'>
-                                    <div className='flex-shrink-0 w-12 h-12 bg-blue-600 rounded-full flex items-center justify-center text-white'>
-                                        <Package className='w-6 h-6' />
+                                    <div className='w-14 h-14 bg-gradient-to-br from-blue-400 to-blue-600 rounded-xl flex items-center justify-center text-white shadow-md'>
+                                        <Package className='w-7 h-7' />
                                     </div>
-                                    <div>
-                                        <h3 className='text-xl font-bold text-gray-800 ml-[5px]'>
-                                            {t('COMMON.ORDER.ORDER')}{' '}
-                                            <span className='underline'>#{orderDetail.orderCode}</span>
-                                        </h3>
-                                        <div className='mr-6 flex items-center text-gray-500 ml-[5px] mt-2.5'>
-                                            <Clock className='inline-block h-5 w-5 mr-2' />
-                                            <p className='text-[15px]'>
-                                                {new Date(orderDetail.orderDate).toLocaleDateString('vi-VN', {
-                                                    year: 'numeric',
-                                                    month: '2-digit',
-                                                    day: '2-digit',
-                                                    hour: '2-digit',
-                                                    minute: '2-digit'
-                                                })}
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
+                                    <div className='flex items-start flex-wrap gap-3'>
+                                        <div>
+                                            <h3 className='text-lg font-bold text-gray-900'>
+                                                {t('COMMON.ORDER.ORDER')} #{orderDetail.orderCode}
+                                            </h3>
 
-                                <div
-                                    className='ml-5 px-4 py-1.5 rounded-full shadow-sm'
-                                    style={{
-                                        border: getBorderColor(orderDetail.orderStatus),
-                                        backgroundColor: getStatusBgColor(orderDetail.orderStatus)
-                                    }}
-                                >
-                                    <span
-                                        className='text-base font-[600] text-[13px] text-ellipsis whitespace-nowrap overflow-hidden'
-                                        style={{ color: getStatusTextColor(orderDetail.orderStatus) }}
-                                    >
-                                        {orderDetail.orderStatus === 'pending' && t('COMMON.ORDER.PENDING')}
-                                        {orderDetail.orderStatus === 'returned' && t('COMMON.ORDER.RETURNED')}
-                                        {orderDetail.orderStatus === 'processing' && t('COMMON.ORDER.PROCESSING')}
-                                        {orderDetail.orderStatus === 'shipping' && t('COMMON.ORDER.SHIPPING')}
-                                        {orderDetail.orderStatus === 'delivered' && t('COMMON.ORDER.DELIVERED')}
-                                        {orderDetail.orderStatus === 'cancelled' && t('COMMON.ORDER.CANCELLED')}
-                                    </span>
+                                            <div className='mt-2.5 flex flex-wrap items-center text-[14px] text-gray-500 gap-4'>
+                                                <div className='flex items-center'>
+                                                    <Clock className='h-[18px] w-[18px] mr-2' />
+                                                    {formatTime(orderDetail.orderDate)}{' '}
+                                                    {formatDate(orderDetail.orderDate)}
+                                                </div>
+                                                {orderDetail.trackingCode && (
+                                                    <div className='flex items-center'>
+                                                        <Truck className='h-5 w-5 mr-2' />
+                                                        {orderDetail.trackingCode}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <span
+                                            className='px-4 py-2 rounded-full text-[13px] font-bold shadow-md tracking-wide ml-2'
+                                            style={{
+                                                backgroundColor: getStatusDetails(orderDetail.orderStatus).bgColor,
+                                                color: getStatusDetails(orderDetail.orderStatus).textColor
+                                            }}
+                                        >
+                                            {getStatusDetails(orderDetail.orderStatus).label}
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -184,12 +160,12 @@ export default function OrderDetailPage() {
                                             {t('COMMON.ORDER.HISTORY')}
                                         </p>
 
-                                        {orderDetail.histories.map((history, index) => (
+                                        {orderDetail.orderHistories.map((history, index) => (
                                             <div key={index} className='flex gap-4 mt-5'>
                                                 <div className='flex flex-col items-center relative'>
                                                     <div className='w-[13px] mt-[5.5px] h-[13px] rounded-full bg-[var(--primary-color)] z-10'></div>
 
-                                                    {index !== orderDetail.histories.length - 1 && (
+                                                    {index !== orderDetail.orderHistories.length - 1 && (
                                                         <div className='absolute top-[22px] h-[100%] border-l border-gray-300 z-0'></div>
                                                     )}
                                                 </div>
@@ -214,7 +190,6 @@ export default function OrderDetailPage() {
                                     <div className='order-1 md:order-2 w-full md:w-1/3 rounded-[15px] px-5 py-[5px] border border-dashed border-gray-200 h-fit'>
                                         {[0, 1, 2, 3, 4].map(stepIndex => {
                                             const isActive = step === stepIndex
-                                            console.log('step', step, 'stepIndex', stepIndex)
                                             const isCompleted = step > stepIndex
                                             const iconColor = isActive
                                                 ? 'white'
@@ -322,7 +297,7 @@ export default function OrderDetailPage() {
                                     </div>
                                     <div className='p-6'>
                                         <div className='w-full'>
-                                            {orderDetail.items.map((item, index) => (
+                                            {orderDetail.orderItems.map((item, index) => (
                                                 <div
                                                     key={index}
                                                     className={`flex items-center justify-between gap-6 ${
@@ -331,7 +306,7 @@ export default function OrderDetailPage() {
                                                 >
                                                     <div className='flex items-center'>
                                                         <img
-                                                            src={item.image}
+                                                            src={item.imageUrl}
                                                             className='w-[62px] h-[62px] rounded-[10px] border border-gray-200 object-cover'
                                                         />
                                                         <div className='ml-5 space-y-1'>
@@ -344,23 +319,33 @@ export default function OrderDetailPage() {
                                                     </div>
                                                     <div className='text-right'>
                                                         <p className='font-medium text-gray-900'>
-                                                            {formatCurrency(item.price)}
+                                                            {formatCurrency(item.discountPrice)}
                                                         </p>
                                                         <p className='text-gray-800 mt-0.5'>
                                                             {t('COMMON.USER.QUANTITY')}: {item.quantity}
                                                         </p>
-                                                        <span
-                                                            className='flex items-center justify-end mt-[3px] cursor-pointer'
-                                                            onClick={() => {
-                                                                setSelectedProduct(item)
-                                                                setIsShowReviewForm(true)
-                                                            }}
-                                                        >
-                                                            <p className='text-blue-600 font-bold hover:text-blue-700'>
-                                                                Đánh giá
-                                                            </p>
-                                                            <ArrowUpRight className='w-4 h-4 ml-1 text-blue-600 hover:text-blue-700' />
-                                                        </span>
+
+                                                        {orderDetail.orderStatus == 'delivered' &&
+                                                            (reviewedProducts.has(item.productId) ? (
+                                                                <span className='flex items-center justify-end mt-[3px]'>
+                                                                    <p className='text-green-600 font-bold'>
+                                                                        ✓ Đã đánh giá
+                                                                    </p>
+                                                                </span>
+                                                            ) : (
+                                                                <span
+                                                                    className='flex items-center justify-end mt-[3px] cursor-pointer'
+                                                                    onClick={() => {
+                                                                        setSelectedProduct(item)
+                                                                        setIsShowReviewForm(true)
+                                                                    }}
+                                                                >
+                                                                    <p className='text-blue-600 font-bold hover:text-blue-700'>
+                                                                        Đánh giá
+                                                                    </p>
+                                                                    <ArrowUpRight className='w-4 h-4 ml-1 text-blue-600 hover:text-blue-700' />
+                                                                </span>
+                                                            ))}
                                                     </div>
                                                 </div>
                                             ))}
@@ -444,7 +429,7 @@ export default function OrderDetailPage() {
 
                                             <div className='my-6 flex items-center gap-5'>
                                                 <img
-                                                    src={user?.avatar || '/images/account.png'}
+                                                    src={user?.avatarUrl || '/images/account.png'}
                                                     className='w-[50px] h-[50px] rounded-full object-cover'
                                                     alt='Avatar'
                                                 />
@@ -456,7 +441,7 @@ export default function OrderDetailPage() {
                                                     <p className='text-[var(--label-title-color)]'>{user?.email}</p>
                                                 </div>
                                             </div>
-                                            <div className='border-b border-dashed border-[var(--border-color)] mb-6 -mx-6' />
+                                            <div className='border-b border-dashed border-[var(--border-color)] mb-4 -mx-6' />
                                         </>
                                     )}
 
@@ -527,6 +512,74 @@ export default function OrderDetailPage() {
                                         </p>
 
                                         <div className='w-full mt-4'>
+                                            {/* Shipping Provider */}
+                                            {orderDetail.shippingProviderName && (
+                                                <div className='mb-4 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg p-4 border border-blue-200'>
+                                                    <div className='flex items-center gap-3 mb-3'>
+                                                        <img
+                                                            src={
+                                                                orderDetail.shippingProvider === 'ghn'
+                                                                    ? '/images/ghn.jpg'
+                                                                    : '/images/ghtk.jpg'
+                                                            }
+                                                            alt={orderDetail.shippingProviderName}
+                                                            className='w-10 h-10 rounded-lg object-contain bg-white'
+                                                        />
+                                                        <div className='flex-1'>
+                                                            <p className='font-medium text-[15px] text-gray-800'>
+                                                                {orderDetail.shippingProviderName}
+                                                            </p>
+                                                            {orderDetail.shippingEstimatedTime && (
+                                                                <p className='text-sm text-gray-500 mt-0.5'>
+                                                                    {orderDetail.shippingEstimatedTime}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Fee Breakdown */}
+                                                    {(orderDetail.shippingServiceFee !== null ||
+                                                        orderDetail.shippingInsuranceFee !== null) && (
+                                                        <div>
+                                                            <div className='space-y-1 text-[15px] mb-3.5'>
+                                                                {orderDetail.shippingServiceFee !== null && (
+                                                                    <div className='flex justify-between text-gray-500'>
+                                                                        <span>Phí dịch vụ:</span>
+                                                                        <span className='font-medium'>
+                                                                            {formatCurrency(
+                                                                                orderDetail.shippingServiceFee
+                                                                            )}
+                                                                        </span>
+                                                                    </div>
+                                                                )}
+                                                                {orderDetail.shippingInsuranceFee !== null && (
+                                                                    <div className='flex justify-between text-gray-500'>
+                                                                        <span>Phí bảo hiểm:</span>
+                                                                        <span className='font-medium'>
+                                                                            {formatCurrency(
+                                                                                orderDetail.shippingInsuranceFee
+                                                                            )}
+                                                                        </span>
+                                                                    </div>
+                                                                )}
+                                                                {orderDetail.shippingAreaName && (
+                                                                    <div className='flex justify-between text-gray-500'>
+                                                                        <span>Khu vực:</span>
+                                                                        <span className='font-medium uppercase'>
+                                                                            {orderDetail.shippingAreaName}
+                                                                        </span>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                            <div className='flex justify-between text-blue-600 font-bold pt-3 border-t border-blue-200'>
+                                                                <span>Tổng phí vận chuyển:</span>
+                                                                <span>{formatCurrency(orderDetail.shippingFee)}</span>
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )}
+
                                             <div className='flex'>
                                                 <div className='w-[120px] py-2 pr-2 text-left align-top'>
                                                     <p className='text-[15px] text-[var(--label-title-color)]'>
@@ -575,7 +628,7 @@ export default function OrderDetailPage() {
                                     <div className='border-t border-dashed border-[var(--border-color)] -mx-6'></div>
 
                                     {/* PAYMENT */}
-                                    <div className='mt-6'>
+                                    <div className='mt-4'>
                                         <p className='text-[18px] font-bold text-[var(--text-color)] flex items-center'>
                                             {t('COMMON.ORDER.PAYMENT')}
                                         </p>
@@ -650,6 +703,48 @@ export default function OrderDetailPage() {
                                             </div>
                                         )}
 
+                                        {orderDetail.paymentMethod === 'stripe' && (
+                                            <div>
+                                                <div className='mt-5 flex items-center gap-5 ml-auto'>
+                                                    <div className='bg-white rounded-lg shadow-sm'>
+                                                        <img
+                                                            src='/images/stripe.png'
+                                                            className='w-16 h-12 px-1 rounded-[8px] shadow-[0_4px_16px_rgba(0,0,0,0.1)]'
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <p className='text-[15px] font-bold text-[var(--text-color)]'>
+                                                            {t('COMMON.ORDER.PAY_VIA')} Stripe
+                                                        </p>
+                                                        <p className='text-[15px] text-[var(--label-title-color)]'>
+                                                            {orderDetail.paymentTime
+                                                                ? new Date(orderDetail.paymentTime).toLocaleDateString(
+                                                                      'vi-VN',
+                                                                      {
+                                                                          year: 'numeric',
+                                                                          month: '2-digit',
+                                                                          day: '2-digit',
+                                                                          hour: '2-digit',
+                                                                          minute: '2-digit'
+                                                                      }
+                                                                  )
+                                                                : t('COMMON.PURCHASE_ORDER.UNPAID')}
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                {!orderDetail.paymentTime && (
+                                                    <button
+                                                        onClick={handleCheckoutStripe}
+                                                        className='w-full mt-6 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white py-3 rounded-lg font-medium flex items-center justify-center transition'
+                                                    >
+                                                        <CreditCard className='w-5 h-5 mr-2' />
+                                                        Thực hiện thanh toán
+                                                    </button>
+                                                )}
+                                            </div>
+                                        )}
+
                                         {orderDetail.paymentMethod === 'cod' && (
                                             <div className='mt-5 flex items-center gap-5 ml-auto'>
                                                 <img src='/images/dollar.png' className='w-10 h-10' />
@@ -689,6 +784,9 @@ export default function OrderDetailPage() {
                     productId={Number(selectedProduct.productId) || 0}
                     productName={selectedProduct.productName}
                     currentPrice={selectedProduct.price}
+                    onChange={() => {
+                        setReviewedProducts(prev => new Set(prev).add(selectedProduct.productId))
+                    }}
                 />
             )}
         </>

@@ -4,7 +4,7 @@ import { createBaseQuery } from './api'
 
 export const InteractiveReviewApis = createApi({
     reducerPath: 'InteractiveReviewApis',
-    baseQuery: createBaseQuery('user/interactive-reviews'),
+    baseQuery: createBaseQuery('reviews/interact'),
     endpoints: builder => ({
         createInteractiveReview: builder.mutation<void, IInteractiveReviewCreate>({
             query: body => ({

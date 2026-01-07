@@ -6,7 +6,7 @@ import { IActivityLogFilter } from '@/models/ActivityLog'
 
 export const ActivityLogApis = createApi({
     reducerPath: 'ActivityLogApis',
-    baseQuery: createBaseQuery('admin/activity-logs'),
+    baseQuery: createBaseQuery('activity-logs'),
     endpoints: builder => ({
         searchActivityLog: builder.query<IResponse, IActivityLogFilter>({
             query: filter => {

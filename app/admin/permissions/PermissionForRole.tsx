@@ -54,8 +54,8 @@ export default function PermissionForRole() {
         refetch()
     }, [filter])
 
-    const roleData = (roleResponse?.data?.records as IAspNetRoleGetAll[]) || []
-    const totalRecords = roleResponse?.data?.totalRecords || 0
+    const roleData = (roleResponse?.data?.items as IAspNetRoleGetAll[]) || []
+    const totalRecords = roleResponse?.data?.totalItems || 0
 
     useEffect(() => {
         if (!isFetching && roleResponse?.data) {

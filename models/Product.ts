@@ -113,41 +113,104 @@ export interface IProductCompare extends IProductShort {
 
 export interface IProductUpdate extends IProductCreate {}
 
-export interface IProductGetById extends IProductUpdate {
+export interface IProductAdminFilter extends IFilter {
+    categoryId?: number
+    status?: string
+}
+
+export interface IProductGetById {
     id: number
-    reviewCount: number
-    discountRate?: number
-    soldCount: number
-    favoriteCount: number
-    saveAmount: number
-    rating: number
+    name: string
+    shortDescription: string
+    detailDescription?: string
+
+    categoryId: number
+    categoryName: string
+    supplierId: number
+    supplierName: string
+    brandId: number
+    brandName: string
+
+    unit: string
+    serialNumber?: string
+    warrantyPeriod?: number
+    trackQuantity?: boolean
+    continueSellingWhenOutOfStock?: boolean
     isActive: boolean
+
+    favoriteCount: number
+    soldCount: number
+    rating: number
+    reviewCount: number
+
+    seoTitle?: string
+    seoDescription?: string
+    seoKeywords?: string
+    createdAt?: string
+    createdBy?: string
+    updatedAt?: string
+    updatedBy?: string
+
+    primaryImageUrl?: string
+    images: { id: number; imageUrl: string; name?: string; isPrimary: boolean }[]
+    tags: string[]
+
+    stockQuantityTotal: number
+    productMinStockThreshold: number
+
+    options: {
+        id: number
+        name: string
+        hasImage: boolean
+        sortOrder: number
+        values: { id: number; value: string; sortOrder: number; imageUrl?: string }[]
+    }[]
+    features: { featureId: number; featureName: string }[]
+    variants: {
+        id: number
+        combinationKey: string
+        sku: string
+        barcode?: string
+        price?: number
+        costPrice?: number
+        compareAtPrice?: number
+        stockQuantity: number
+        minStockThreshold: number
+        requiresShipping?: boolean
+        weight?: number
+        length?: number
+        width?: number
+        height?: number
+        imageUrl?: string
+        isDefault: boolean
+        isActive: boolean
+        details: { optionValueId: number; optionName: string; optionValue: string; optionValueImageUrl?: string }[]
+    }[]
 }
 
 export interface IProductSearch {
     id: number
+
     productName: string
     brand: string
+
     price: number
     discountPrice: number
     discountRate: number
+
     stockQuantity: number
     soldCount: number
     rating: number
-    image?: string
+
+    image?: string | null
 }
 
 export interface IProductFilter extends IFilter {
     typeSection?: string
     keyword?: string
-    categoryIds?: number[]
-    brands?: string[]
+    categoryId?: number
+    brands?: number[]
     stockStatus?: string
     priceRange?: string
     featureIds?: number[]
-}
-
-export interface IProductAdminFilter extends IFilter {
-    categoryId?: number
-    status?: string
 }

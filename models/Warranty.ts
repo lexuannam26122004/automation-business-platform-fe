@@ -1,26 +1,49 @@
 import { IFilter } from './Common'
 
 export interface IWarrantyCreate {
-    orderId: string
-    productId: string
+    orderId: number
+    productId: number
+    serialNumber: string
     warrantyStart: string
     warrantyEnd: string
-    description: string
-    serialNumber: string
+    warrantyStatus?: string
+    description?: string
 }
 
-export interface IWarrantyUpdate extends IWarrantyCreate {}
+export interface IWarrantyUpdate {
+    orderId?: number
+    productId?: number
+    serialNumber?: string
+    warrantyStart?: string
+    warrantyEnd?: string
+    warrantyStatus?: string
+    description?: string
+}
 
-export interface IWarranty extends IWarrantyCreate {
-    id: string
-    avatarPath: string | null
-    fullName: string
-    phoneNumber: string
-    createdBy: string
+export interface IWarrantyStatusUpdate {
+    warrantyStatus: string
+    description?: string
+}
+
+export interface IWarranty {
+    id: number
+    orderId: number
+    orderCode: string
+    productId: number
     productName: string
+    description?: string
+    serialNumber: string
+    warrantyStatus: string
+    warrantyStart: string
+    warrantyEnd: string
+    createdAt?: string
 }
 
 export interface IWarrantyFilter extends IFilter {
-    fromDate: string
-    toDate: string
+    userId?: string
+    warrantyStatus?: string
+    serialNumber?: string
+    productName?: string
+    fromDate?: string
+    toDate?: string
 }

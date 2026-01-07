@@ -157,14 +157,10 @@ const ProductCreateForm = () => {
 
     const toast = useToast()
 
-    const categories = Array.isArray(categoryResponse?.data.records)
-        ? (categoryResponse?.data.records as ICategory[])
-        : []
-    const brands = Array.isArray(brandResponse?.data.records) ? (brandResponse?.data.records as IBrand[]) : []
-    const features = Array.isArray(featuresResponse?.data.records) ? (featuresResponse?.data.records as IFeature[]) : []
-    const suppliers = Array.isArray(supplierResponse?.data.records)
-        ? (supplierResponse?.data.records as ISupplier[])
-        : []
+    const categories = Array.isArray(categoryResponse?.data.items) ? (categoryResponse?.data.items as ICategory[]) : []
+    const brands = Array.isArray(brandResponse?.data.items) ? (brandResponse?.data.items as IBrand[]) : []
+    const features = Array.isArray(featuresResponse?.data.items) ? (featuresResponse?.data.items as IFeature[]) : []
+    const suppliers = Array.isArray(supplierResponse?.data.items) ? (supplierResponse?.data.items as ISupplier[]) : []
     const [productImages, setProductImages] = useState<ProductImageChoose[]>([])
 
     // Form state

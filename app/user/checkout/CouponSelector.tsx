@@ -55,6 +55,7 @@ const CouponSelector: React.FC<CouponSelectorProps> = ({
     }
 
     const formatCurrency = (amount: number) => {
+        if (!amount && amount !== 0) return '0đ'
         return amount.toLocaleString().replaceAll(',', '.') + 'đ'
     }
 

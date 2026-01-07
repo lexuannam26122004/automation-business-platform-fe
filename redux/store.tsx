@@ -43,6 +43,10 @@ import { ActivityLogApis } from '@/services/ActivityLogService'
 import { InventoryReportApis } from '@/services/InventoryReportService'
 import { AuthApis } from '@/services/AuthService'
 import { productCompareSlice } from './slices/productCompareSlice'
+import { RecommendationApis } from '@/services/RecommendationService'
+import { GhnApis } from '@/services/GhnService'
+import { GhtkApis } from '@/services/GhtkService'
+import { AdminWarrantyApis, UserWarrantyApis } from '@/services/WarrantyService'
 
 const persistConfig = {
     key: 'root',
@@ -89,8 +93,13 @@ const rootReducer = combineReducers({
     [CustomerReportApis.reducerPath]: CustomerReportApis.reducer,
     [ActivityLogApis.reducerPath]: ActivityLogApis.reducer,
     [InventoryReportApis.reducerPath]: InventoryReportApis.reducer,
+    [RecommendationApis.reducerPath]: RecommendationApis.reducer,
     [AuthApis.reducerPath]: AuthApis.reducer,
-    [productCompareSlice.name]: productCompareSlice.reducer
+    [productCompareSlice.name]: productCompareSlice.reducer,
+    [GhnApis.reducerPath]: GhnApis.reducer,
+    [GhtkApis.reducerPath]: GhtkApis.reducer,
+    [AdminWarrantyApis.reducerPath]: AdminWarrantyApis.reducer,
+    [UserWarrantyApis.reducerPath]: UserWarrantyApis.reducer
 })
 
 const persistedReducer = persistReducer(persistConfig, rootReducer)
@@ -134,7 +143,12 @@ export const store = configureStore({
             CustomerReportApis.middleware,
             ActivityLogApis.middleware,
             InventoryReportApis.middleware,
-            AuthApis.middleware
+            RecommendationApis.middleware,
+            AuthApis.middleware,
+            GhnApis.middleware,
+            GhtkApis.middleware,
+            AdminWarrantyApis.middleware,
+            UserWarrantyApis.middleware
         ) as any
 })
 

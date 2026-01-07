@@ -15,9 +15,27 @@ export default function FinancialOverviewChart({ responseData }: IFinancialOverv
 
     // const { data: responseData } = useStatsChartQuery(selectedYear)
 
-    const revenue = responseData?.data?.revenue || []
-    const expenses = responseData?.data?.expenses || []
-    const months = responseData?.data?.months || []
+    const revenue = responseData?.data?.revenue || [
+        5000000, 7000000, 8500000, 6000000, 9500000, 11000000, 13000000, 12500000, 14000000, 15500000, 16000000,
+        17000000
+    ]
+    const expenses = responseData?.data?.expenses || [
+        3000000, 4000000, 5000000, 4500000, 5500000, 6000000, 6500000, 7000000, 7500000, 8000000, 8500000, 9000000
+    ]
+    const months = responseData?.data?.months || [
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec'
+    ]
 
     const option = {
         animation: true, // Bật hiệu ứng chuyển tiếp

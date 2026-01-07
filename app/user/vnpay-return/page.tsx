@@ -20,10 +20,18 @@ export default function VnpayReturn() {
         const payDate = searchParams.get('vnp_PayDate')
         const transactionNo = searchParams.get('vnp_TransactionNo')
 
+        const getLocalTimeString = () => {
+            const now = new Date()
+            const pad = n => n.toString().padStart(2, '0')
+            return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(
+                now.getMinutes()
+            )}:${pad(now.getSeconds())}`
+        }
+
         if (responseCode === '00') {
             updatePaidTime({
                 orderCode: searchParams.get('vnp_OrderInfo')?.split(' ').pop(),
-                time: formatPayDate(payDate) || new Date().toISOString()
+                time: formatPayDate(payDate) || getLocalTimeString()
             })
         }
 

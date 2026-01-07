@@ -5,7 +5,7 @@ import { IResponse } from '@/models/Common'
 
 export const ReviewApis = createApi({
     reducerPath: 'ReviewApis',
-    baseQuery: createBaseQuery('admin/reviews'),
+    baseQuery: createBaseQuery('reviews'),
     endpoints: builder => ({
         searchReview: builder.query<IResponse, IReviewFilter>({
             query: filter => {
@@ -32,7 +32,7 @@ export const ReviewApis = createApi({
             })
         }),
         getReviewByProductId: builder.query<IResponse, { productId: number; pageNumber: number }>({
-            query: ({ productId, pageNumber }) => `by-product/${productId}?pageNumber=${pageNumber}`
+            query: ({ productId, pageNumber }) => `summary-by-product?ProductId=${productId}&pageNumber=${pageNumber}`
         })
     })
 })

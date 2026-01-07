@@ -5,6 +5,7 @@ import { Avatar, Box, Typography } from '@mui/material'
 import { BadgeCheckIcon, PhoneCall, ShoppingBag, StarIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { keyframes } from '@emotion/react'
+import { useEffect } from 'react'
 
 const pulse = keyframes`
   0% {
@@ -24,8 +25,97 @@ interface ITopCustomersProps {
     data: ICustomer[]
 }
 
+export const customers: ICustomer[] = [
+    {
+        id: 1,
+        username: 'admin_namle',
+        createdAt: '2023-01-15T09:30:00Z',
+        rank: 'Gold',
+        lastPurchase: '2025-06-15T11:30:00Z',
+        totalOrders: 18,
+        totalSpent: 125000000,
+        isActive: true,
+        fullName: 'Lê Xuân Nam',
+        email: 'lexuannam6426@gmail.com',
+        phoneNumber: '+84 912 000 111',
+        address: 'Thủ Đức, Thành phố Hồ Chí Minh',
+        birthday: '2004-01-20',
+        avatar: 'https://res.cloudinary.com/dzwmjh7b8/image/upload/v1750268478/aem/mc0q9qqqndhgtclfec65.jpg',
+        gender: true
+    },
+    {
+        id: 2,
+        username: 'p_team1014',
+        createdAt: '2023-03-12T14:20:00Z',
+        rank: 'Silver',
+        lastPurchase: '2025-06-10T08:30:00Z',
+        totalOrders: 12,
+        totalSpent: 84500000,
+        isActive: true,
+        fullName: 'Thanh Lê',
+        email: 'thanhle@gmail.com',
+        phoneNumber: '+84 934 000 222',
+        address: 'Hồ con Rùa',
+        birthday: '2017-02-10',
+        avatar: 'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-8.webp',
+        gender: true
+    },
+    {
+        id: 3,
+        username: 'buingocanh',
+        createdAt: '2024-07-05T08:00:00Z',
+        rank: 'Bronze',
+        lastPurchase: '2025-06-11T09:30:00Z',
+        totalOrders: 7,
+        totalSpent: 42500000,
+        isActive: true,
+        fullName: 'Bùi Ngọc Anh',
+        email: 'buingocanh@gmail.com',
+        phoneNumber: '+84 931 111 333',
+        address: '123 Đường Công Nghệ',
+        birthday: '2025-06-16',
+        avatar: 'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-18.webp',
+        gender: false
+    },
+    {
+        id: 4,
+        username: 'letuanhai',
+        createdAt: '2023-11-01T10:15:00Z',
+        rank: 'Silver',
+        lastPurchase: '2025-06-16T10:30:00Z',
+        totalOrders: 10,
+        totalSpent: 69500000,
+        isActive: true,
+        fullName: 'Lê Tuấn Hải',
+        email: 'letuanhai@gmail.com',
+        phoneNumber: '+84 933 222 444',
+        address: 'Gigamal',
+        birthday: '2014-06-02',
+        avatar: 'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-5.webp',
+        gender: true
+    },
+    {
+        id: 5,
+        username: 'vtyn2612',
+        createdAt: '2023-09-20T17:45:00Z',
+        rank: 'Bronze',
+        lastPurchase: '2025-06-19T10:00:00Z',
+        totalOrders: 5,
+        totalSpent: 31800000,
+        isActive: true,
+        fullName: 'Vũ Thị Yến Nhi',
+        email: 'lexuannamnew@gmail.com',
+        phoneNumber: '+84 936 333 555',
+        address: 'Hiệp Bình Chánh',
+        birthday: '2008-02-19',
+        avatar: 'https://api-prod-minimal-v700.pages.dev/assets/images/avatar/avatar-15.webp',
+        gender: false
+    }
+]
+
 export function TopCustomers({ data }: ITopCustomersProps) {
     const { t } = useTranslation('common')
+    useEffect(() => {}, [data])
 
     const getRankBadge = (rank: string) => {
         switch (rank) {
@@ -122,7 +212,7 @@ export function TopCustomers({ data }: ITopCustomersProps) {
                 {t('COMMON.HOME.TOP_CUSTOMERS')}
             </Typography>
 
-            {data.map((item, index) => (
+            {customers.map((item, index) => (
                 <Box
                     key={item.id}
                     sx={{

@@ -8,7 +8,7 @@ import { IProductFilter, IProductSearch } from '@/models/Product'
 import EmptyItem from '@/components/EmptyItem'
 import EnhancedPagination from '@/components/EnhancedPagination'
 import { useTranslation } from 'react-i18next'
-import { useGetRecommendedProductsQuery, useSearchProductQuery } from '@/services/UserProductService'
+import { useSearchProductQuery } from '@/services/UserProductService'
 import Loading from '@/components/Loading'
 import { useSearchCategoryQuery } from '@/services/CategoryService'
 import { useSearchBrandQuery } from '@/services/BrandService'
@@ -16,6 +16,7 @@ import { useSearchFeatureQuery } from '@/services/FeatureService'
 import { IFeature } from '@/models/Feature'
 import { IBrand } from '@/models/Brand'
 import { ICategory } from '@/models/Category'
+import { useSearchRecommendationQuery } from '@/services/RecommendationService'
 
 export default function AutomationShop() {
     const { t } = useTranslation('common')
@@ -59,26 +60,26 @@ export default function AutomationShop() {
         typeSection: 'popular'
     })
 
-    const { data: recommendedResponse, isLoading: isLoadingRecommended } = useGetRecommendedProductsQuery()
+    var userId = localStorage.getItem('id') || '123'
+    const { data: recommendedResponse, isLoading: isLoadingRecommended } = useSearchRecommendationQuery({
+        userId: userId,
+        limit: 20
+    })
 
-    const totalRecords = dataResponseAll?.data.totalRecords || 0
+    const totalItems = dataResponseAll?.data.totalItems || 0
 
-    const categories = Array.isArray(categoryResponse?.data.records)
-        ? (categoryResponse?.data.records as ICategory[])
+    const categories = Array.isArray(categoryResponse?.data.items) ? (categoryResponse?.data.items as ICategory[]) : []
+    const brands = Array.isArray(brandResponse?.data.items) ? (brandResponse?.data.items as IBrand[]) : []
+    const features = Array.isArray(featuresResponse?.data.items) ? (featuresResponse?.data.items as IFeature[]) : []
+    const products = Array.isArray(dataResponseAll?.data.items) ? (dataResponseAll?.data.items as IProductSearch[]) : []
+    const productsFlashSale = Array.isArray(flashSaleResponse?.data.items)
+        ? (flashSaleResponse?.data.items as IProductSearch[])
         : []
-    const brands = Array.isArray(brandResponse?.data.records) ? (brandResponse?.data.records as IBrand[]) : []
-    const features = Array.isArray(featuresResponse?.data.records) ? (featuresResponse?.data.records as IFeature[]) : []
-    const products = Array.isArray(dataResponseAll?.data.records)
-        ? (dataResponseAll?.data.records as IProductSearch[])
+    const productsPopular = Array.isArray(popularResponse?.data.items)
+        ? (popularResponse?.data.items as IProductSearch[])
         : []
-    const productsFlashSale = Array.isArray(flashSaleResponse?.data.records)
-        ? (flashSaleResponse?.data.records as IProductSearch[])
-        : []
-    const productsPopular = Array.isArray(popularResponse?.data.records)
-        ? (popularResponse?.data.records as IProductSearch[])
-        : []
-    const productsRecommended = Array.isArray(recommendedResponse?.data.records)
-        ? (recommendedResponse?.data.records as IProductSearch[])
+    const productsRecommended = Array.isArray(recommendedResponse?.data.items)
+        ? (recommendedResponse?.data.items as IProductSearch[])
         : []
 
     const DROPDOWN_OPTIONS = {
@@ -90,14 +91,14 @@ export default function AutomationShop() {
         ],
         availability: [
             { value: 'all', label: 'Tất cả sản phẩm' },
-            { value: 'in-stock', label: 'Còn hàng' },
-            { value: 'out-of-stock', label: 'Hết hàng' },
+            { value: 'in_stock', label: 'Còn hàng' },
+            { value: 'out_of_stock', label: 'Hết hàng' },
             { value: 'pre-order', label: 'Đặt trước' }
         ],
         techFeatures: features
             ? features.map(feature => ({
                   value: feature.id,
-                  label: feature.featureName
+                  label: feature.name
               }))
             : []
     }
@@ -114,12 +115,12 @@ export default function AutomationShop() {
         refetch()
     }, [filterProductSearch])
 
-    const handleBrandChange = (value: string) => {
+    const handleBrandChange = (value: number) => {
         if (filterProductSearch.brands && filterProductSearch.brands.includes(value)) {
             setFilterProductSearch({
                 ...filterProductSearch,
                 pageNumber: 1,
-                brands: filterProductSearch.brands.filter(brand => brand !== value)
+                brands: filterProductSearch.brands.filter(brandId => brandId !== value)
             })
         } else if (filterProductSearch.brands) {
             setFilterProductSearch({
@@ -163,7 +164,7 @@ export default function AutomationShop() {
         const currentProducts = products.slice(currentIndex, Math.min(currentIndex + 4, 20))
 
         return (
-            <div id='flash-sale' className='rounded-xl overflow-hidden relative'>
+            <div id='flash-sale' className='rounded-[14px] overflow-hidden relative'>
                 {/* Simplified enhanced background */}
                 <div className='absolute inset-0 bg-gradient-to-br from-blue-700 via-blue-500 to-blue-400'>
                     {/* Simplified pattern - just using background dots */}
@@ -210,14 +211,14 @@ export default function AutomationShop() {
                     {/* Product grid */}
                     <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'>
                         {currentProducts.map((product, index) => (
-                            <ProductCard key={index} product={product} isHotSale={true} />
+                            <ProductCard key={index} product={product} isHotSale={true} source='hot_sale' />
                         ))}
                     </div>
 
                     {/* Navigation buttons */}
                     <button
                         onClick={prevPage}
-                        className='absolute left-0 top-1/2 -translate-y-1/2 bg-blue-600 bg-opacity-20 hover:bg-opacity-40 text-white pr-2 pl-1 py-2 rounded-r-lg shadow-lg backdrop-blur-sm transition-all border border-white border-opacity-30'
+                        className='absolute left-0 top-1/2 -translate-y-1/2 bg-blue-600 bg-opacity-20 hover:bg-opacity-40 text-white pr-2 pl-1 py-2 rounded-r-lg shadow-lg backdrop-blur-sm border border-white border-opacity-30'
                         aria-label='Previous page'
                     >
                         <ChevronLeft size={24} />
@@ -225,7 +226,7 @@ export default function AutomationShop() {
 
                     <button
                         onClick={nextPage}
-                        className='absolute right-0 top-1/2 -translate-y-1/2 bg-blue-600 bg-opacity-20 hover:bg-opacity-40 text-white pr-1 pl-2 py-2 rounded-l-lg shadow-lg backdrop-blur-sm transition-all border border-white border-opacity-30'
+                        className='absolute right-0 top-1/2 -translate-y-1/2 bg-blue-600 bg-opacity-20 hover:bg-opacity-40 text-white pr-1 pl-2 py-2 rounded-l-lg shadow-lg backdrop-blur-sm border border-white border-opacity-30'
                         aria-label='Next page'
                     >
                         <ChevronRight size={24} />
@@ -238,7 +239,7 @@ export default function AutomationShop() {
                                 <button
                                     key={index}
                                     onClick={() => setPage(index)}
-                                    className={`w-2 h-2 rounded-full transition-all ${
+                                    className={`w-2 h-2 rounded-full ${
                                         currentPage === index
                                             ? 'bg-white w-6'
                                             : 'bg-white bg-opacity-50 hover:bg-opacity-70'
@@ -290,14 +291,14 @@ export default function AutomationShop() {
                     {/* Product grid */}
                     <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'>
                         {currentProducts.map((product, index) => (
-                            <ProductCard key={index} product={product} />
+                            <ProductCard key={index} product={product} source='new_products' />
                         ))}
                     </div>
 
                     <button
                         onClick={prevPage}
                         disabled={isFirstPage}
-                        className='absolute left-0 top-1/2 -translate-y-1/2 bg-gray-600 bg-opacity-25 hover:bg-opacity-40 text-white pr-2 pl-1 py-2 rounded-r-lg shadow-lg backdrop-blur-sm transition-all border-t border-r border-b border-white border-opacity-30 disabled:cursor-not-allowed'
+                        className='absolute left-0 top-1/2 -translate-y-1/2 bg-gray-600 bg-opacity-25 hover:bg-opacity-40 text-white pr-2 pl-1 py-2 rounded-r-lg shadow-lg backdrop-blur-sm border-t border-r border-b border-white border-opacity-30 disabled:cursor-not-allowed'
                         aria-label='Previous page'
                     >
                         <ChevronLeft size={24} />
@@ -306,7 +307,7 @@ export default function AutomationShop() {
                     <button
                         onClick={nextPage}
                         disabled={isLastPage}
-                        className='absolute right-0 top-1/2 -translate-y-1/2 bg-gray-600 bg-opacity-25 hover:bg-opacity-40 text-white pr-1 pl-2 py-2 rounded-l-lg shadow-lg backdrop-blur-sm transition-all border-t border-l border-b border-white border-opacity-30 disabled:cursor-not-allowed'
+                        className='absolute right-0 top-1/2 -translate-y-1/2 bg-gray-600 bg-opacity-25 hover:bg-opacity-40 text-white pr-1 pl-2 py-2 rounded-l-lg shadow-lg backdrop-blur-sm border-t border-l border-b border-white border-opacity-30 disabled:cursor-not-allowed'
                         aria-label='Next page'
                     >
                         <ChevronRight size={24} />
@@ -327,26 +328,12 @@ export default function AutomationShop() {
         setFilterProductSearch({
             ...filterProductSearch,
             pageNumber: 1,
-            categoryIds: undefined,
+            categoryId: undefined,
             brands: undefined,
             priceRange: '',
             stockStatus: '',
             featureIds: undefined,
             sortBy: undefined
-        })
-    }
-
-    const handleCategoryClick = (catId: number, isSelected: boolean) => {
-        setFilterProductSearch(prev => {
-            const categoryIds = prev.categoryIds ?? []
-
-            const updatedCategoryIds = isSelected ? categoryIds.filter(id => id !== catId) : [...categoryIds, catId]
-
-            return {
-                ...prev,
-                pageNumber: 1,
-                categoryIds: updatedCategoryIds
-            }
         })
     }
 
@@ -378,7 +365,7 @@ export default function AutomationShop() {
             <div className='mt-6'>
                 <h2 className='text-xl font-bold text-gray-800 mb-6'>Tất cả sản phẩm</h2>
 
-                <div className='flex flex-col lg:flex-row gap-6'>
+                <div className='flex flex-col lg:flex-row gap-4'>
                     {/* Mobile filter button */}
                     <div className='lg:hidden mb-4'>
                         <button
@@ -391,7 +378,7 @@ export default function AutomationShop() {
                     </div>
 
                     {/* Filters sidebar */}
-                    <div className={`lg:w-[calc(25%_-_18px)] ${mobileFiltersOpen ? 'block' : 'hidden'} lg:block`}>
+                    <div className={`lg:w-[calc(25%_-_12px)] ${mobileFiltersOpen ? 'block' : 'hidden'} lg:block`}>
                         <div className='bg-white rounded-[15px] shadow-lg p-6 border border-blue-100'>
                             {/* Header with gradient */}
                             <div className='bg-gradient-to-r from-blue-600 flex items-center to-blue-400 h-[65px] -m-6 mb-6 pl-6 rounded-t-[14px]'>
@@ -408,19 +395,31 @@ export default function AutomationShop() {
                                     {categories &&
                                         categories.length > 0 &&
                                         categories.map(cat => {
-                                            const isSelected =
-                                                filterProductSearch.categoryIds &&
-                                                filterProductSearch.categoryIds.includes(cat.id)
+                                            const isSelected = filterProductSearch.categoryId === cat.id
 
                                             return (
                                                 <li key={cat.id}>
                                                     <button
-                                                        className={`w-full text-left py-2 px-3 rounded-lg transition-all duration-200 flex items-center ${
+                                                        className={`w-full text-left py-2 px-3 rounded-lg flex items-center ${
                                                             isSelected
                                                                 ? 'bg-blue-500 hover:bg-blue-600 text-white font-medium shadow-md'
                                                                 : 'hover:bg-blue-50 text-gray-700'
                                                         }`}
-                                                        onClick={() => handleCategoryClick(cat.id, isSelected)}
+                                                        onClick={() => {
+                                                            if (isSelected) {
+                                                                setFilterProductSearch({
+                                                                    ...filterProductSearch,
+                                                                    pageNumber: 1,
+                                                                    categoryId: undefined
+                                                                })
+                                                            } else {
+                                                                setFilterProductSearch({
+                                                                    ...filterProductSearch,
+                                                                    pageNumber: 1,
+                                                                    categoryId: cat.id
+                                                                })
+                                                            }
+                                                        }}
                                                     >
                                                         {isSelected && (
                                                             <svg
@@ -438,7 +437,7 @@ export default function AutomationShop() {
                                                                 />
                                                             </svg>
                                                         )}
-                                                        {cat.categoryName}
+                                                        {cat.name}
                                                     </button>
                                                 </li>
                                             )
@@ -458,18 +457,26 @@ export default function AutomationShop() {
                                         priceRange.map((range, index) => (
                                             <li key={index}>
                                                 <button
-                                                    className={`w-full text-left py-2 px-3 rounded-lg transition-all duration-200 flex items-center ${
+                                                    className={`w-full text-left py-2 px-3 rounded-lg flex items-center ${
                                                         range.value === filterProductSearch.priceRange
                                                             ? 'bg-blue-500 hover:bg-blue-600 text-white font-medium shadow-md'
                                                             : 'hover:bg-blue-50 text-gray-700'
                                                     }`}
-                                                    onClick={() =>
-                                                        setFilterProductSearch({
-                                                            ...filterProductSearch,
-                                                            pageNumber: 1,
-                                                            priceRange: range.value
-                                                        })
-                                                    }
+                                                    onClick={() => {
+                                                        if (range.value === filterProductSearch.priceRange) {
+                                                            setFilterProductSearch({
+                                                                ...filterProductSearch,
+                                                                pageNumber: 1,
+                                                                priceRange: undefined
+                                                            })
+                                                        } else {
+                                                            setFilterProductSearch({
+                                                                ...filterProductSearch,
+                                                                pageNumber: 1,
+                                                                priceRange: range.value
+                                                            })
+                                                        }
+                                                    }}
                                                 >
                                                     {range.value === filterProductSearch.priceRange && (
                                                         <svg
@@ -495,7 +502,7 @@ export default function AutomationShop() {
                             </div>
 
                             {/* Brand filter */}
-                            <div className='mb-6'>
+                            <div>
                                 <div className='flex items-center mb-4'>
                                     <div className='w-1 h-6 bg-blue-500 rounded-full mr-2'></div>
                                     <h3 className='font-bold text-gray-800'>Thương hiệu</h3>
@@ -505,9 +512,9 @@ export default function AutomationShop() {
                                         brands.map(brand => (
                                             <label
                                                 key={brand.id}
-                                                className={`w-full text-left py-2 px-3 cursor-pointer hover:bg-blue-50 rounded-lg transition-all duration-200 flex items-center ${
+                                                className={`w-full text-left py-2 px-3 cursor-pointer hover:bg-blue-50 rounded-lg flex items-center ${
                                                     filterProductSearch.brands &&
-                                                    filterProductSearch.brands.includes(brand.brandName)
+                                                    filterProductSearch.brands.includes(brand.id)
                                                         ? 'bg-blue-100'
                                                         : ''
                                                 }`}
@@ -515,29 +522,21 @@ export default function AutomationShop() {
                                                 <input
                                                     type='checkbox'
                                                     className='w-[17px] h-[17px] rounded text-blue-600 accent-[#3675ff] focus:ring-blue-400 border-gray-300'
-                                                    checked={!!filterProductSearch.brands?.includes(brand.brandName)}
-                                                    onChange={() => handleBrandChange(brand.brandName)}
+                                                    checked={!!filterProductSearch.brands?.includes(brand.id)}
+                                                    onChange={() => handleBrandChange(brand.id)}
                                                 />
-                                                <span className='ml-3 text-gray-700'>{brand.brandName}</span>
+                                                <span className='ml-3 text-gray-700'>{brand.name}</span>
                                             </label>
                                         ))}
                                 </div>
                             </div>
-
-                            {/* Clear filters button with gradient hover */}
-                            <button
-                                className='w-full bg-blue-500 text-white py-3 px-6 rounded-lg font-medium transition-all duration-300 hover:bg-gradient-to-r hover:from-blue-600 hover:to-blue-400 shadow-md hover:shadow-lg transform'
-                                onClick={handleResetFilters}
-                            >
-                                Xóa tất cả bộ lọc
-                            </button>
                         </div>
                     </div>
 
                     {/* Product list */}
                     <div className='flex-1'>
                         {/* Sorting and view options */}
-                        <div className='mb-6 bg-white rounded-[15px] shadow-lg border border-blue-100'>
+                        <div className='mb-4 bg-white rounded-[15px] shadow-lg border border-blue-100'>
                             {/* Header with gradient - matching the filter style */}
                             <div className='bg-gradient-to-r h-[65px] flex items-center rounded-t-[14px] from-blue-600 to-blue-400 pl-6'>
                                 <h2 className='text-white font-bold text-lg flex items-center'>
@@ -628,7 +627,7 @@ export default function AutomationShop() {
 
                                 <button
                                     onClick={handleResetFilters}
-                                    className='text-blue-600 hover:text-blue-700 text-sm font-medium flex items-center transition-colors'
+                                    className='text-blue-600 hover:text-blue-700 text-sm font-medium flex items-center'
                                 >
                                     <svg
                                         xmlns='http://www.w3.org/2000/svg'
@@ -651,9 +650,9 @@ export default function AutomationShop() {
 
                         {/* Product grid/list */}
                         {products.length > 0 ? (
-                            <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6'>
+                            <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'>
                                 {products.map((product, index) => (
-                                    <ProductCard product={product} key={index} />
+                                    <ProductCard product={product} key={index} source='home_recommendation' />
                                 ))}
                             </div>
                         ) : (
@@ -669,7 +668,7 @@ export default function AutomationShop() {
                         {products.length > 0 && (
                             <div className='mt-8'>
                                 <EnhancedPagination
-                                    totalItems={totalRecords}
+                                    totalItems={totalItems}
                                     itemsPerPage={12}
                                     currentPage={filterProductSearch.pageNumber}
                                     onPageChange={handlePageChange}
@@ -738,7 +737,7 @@ export const EnhancedSelect = ({ label, value, onChange, options }: EnhancedSele
             <div className='relative' ref={dropdownRef}>
                 <div
                     onClick={toggleDropdown}
-                    className={`w-full bg-white border rounded-lg py-2.5 px-4 flex justify-between items-center cursor-pointer transition-all ${
+                    className={`w-full bg-white border rounded-lg py-2.5 px-4 flex justify-between items-center cursor-pointer ${
                         isOpen ? 'border-blue-500 shadow-md' : 'border-blue-100 hover:bg-blue-50'
                     }`}
                 >
@@ -747,9 +746,7 @@ export const EnhancedSelect = ({ label, value, onChange, options }: EnhancedSele
                         <span className='text-gray-700'>{selectedOption?.label || 'Chọn một option'}</span>
                     </div>
                     <ChevronDown
-                        className={`text-blue-500 w-5 h-5 transition-transform duration-200 ${
-                            isOpen ? 'transform rotate-180' : ''
-                        }`}
+                        className={`text-blue-500 w-5 h-5 transition-transform ${isOpen ? 'transform rotate-180' : ''}`}
                     />
                 </div>
 
@@ -762,7 +759,7 @@ export const EnhancedSelect = ({ label, value, onChange, options }: EnhancedSele
                             <div
                                 key={option.value}
                                 onClick={() => handleChange(option.value)}
-                                className={`px-4 py-2.5 rounded-md flex items-center cursor-pointer transition-colors hover:bg-blue-50 ${
+                                className={`px-4 py-2.5 rounded-md flex items-center cursor-pointer hover:bg-blue-50 ${
                                     value === option.value ? 'bg-blue-100/60 text-blue-600' : 'text-gray-700'
                                 }`}
                             >
@@ -801,7 +798,7 @@ export const TechFeaturesSelect = ({ label, selectedValues = [], onChange, optio
             <div className='relative' ref={dropdownRef}>
                 <button
                     onClick={toggleDropdown}
-                    className={`w-full bg-white border rounded-lg py-2.5 px-4 text-left text-gray-700 flex items-center justify-between transition-all hover:bg-blue-50 ${
+                    className={`w-full bg-white border rounded-lg py-2.5 px-4 text-left text-gray-700 flex items-center justify-between hover:bg-blue-50 ${
                         isOpen ? 'border-blue-500 shadow-md' : 'border-blue-100'
                     }`}
                 >
@@ -810,11 +807,7 @@ export const TechFeaturesSelect = ({ label, selectedValues = [], onChange, optio
                             ? `${selectedValues.length} tính năng đã chọn`
                             : 'Lọc theo tiêu chuẩn kỹ thuật'}
                     </span>
-                    <ChevronDown
-                        className={`text-blue-500 w-5 h-5 transition-transform duration-200 ${
-                            isOpen ? 'transform rotate-180' : ''
-                        }`}
-                    />
+                    <ChevronDown className={`text-blue-500 w-5 h-5 ${isOpen ? 'transform rotate-180' : ''}`} />
                 </button>
 
                 {isOpen && (
@@ -826,7 +819,7 @@ export const TechFeaturesSelect = ({ label, selectedValues = [], onChange, optio
                             {options.map(option => (
                                 <label
                                     key={option.value}
-                                    className='flex items-center px-4 py-2.5 hover:bg-blue-50 rounded-md cursor-pointer transition-all'
+                                    className='flex items-center px-4 py-2.5 hover:bg-blue-50 rounded-md cursor-pointer'
                                 >
                                     <input
                                         type='checkbox'

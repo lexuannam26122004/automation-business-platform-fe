@@ -47,9 +47,9 @@ function Page() {
 
     const { data: countResponse, isLoading: countLoading, refetch: countRefetch } = useGetCountActivityLogTypeQuery()
 
-    const activityData = (dataResponse?.data?.records as IActivityLog[]) || []
+    const activityData = (dataResponse?.data?.items as IActivityLog[]) || []
 
-    const totalRecords = (dataResponse?.data?.totalRecords as number) || 0
+    const totalRecords = (dataResponse?.data?.totalItems as number) || 0
 
     const successCount = countResponse?.data.successCount || 0
     const failCount = countResponse?.data.failCount || 0

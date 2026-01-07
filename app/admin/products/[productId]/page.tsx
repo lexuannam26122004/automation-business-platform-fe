@@ -491,7 +491,7 @@ const ProductDetail = () => {
                                     )}
 
                                     <EnhancedPagination
-                                        totalItems={reviewsResponse.data.totalRecords}
+                                        totalItems={reviewsResponse.data.totalItems}
                                         itemsPerPage={5}
                                         currentPage={pageNumber}
                                         onPageChange={value => setPageNumber(value)}

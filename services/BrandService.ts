@@ -5,7 +5,7 @@ import { createBaseQuery } from './api'
 
 export const BrandApis = createApi({
     reducerPath: 'BrandApis',
-    baseQuery: createBaseQuery('admin/brands'),
+    baseQuery: createBaseQuery('brands'),
     endpoints: builder => ({
         searchBrand: builder.query<IResponse, IBrandFilter>({
             query: filter => {

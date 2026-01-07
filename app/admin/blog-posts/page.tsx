@@ -176,9 +176,9 @@ function Page() {
 
     // const { data: countResponse, isLoading: countLoading, refetch: countRefetch } = useGetCountPartnerQuery()
 
-    const supplierData = dataResponse?.data?.records as IBlogPost[]
+    const supplierData = dataResponse?.data?.items as IBlogPost[]
 
-    const totalRecords = (dataResponse?.data?.totalRecords as number) || 0
+    const totalRecords = (dataResponse?.data?.totalItems as number) || 0
 
     const countDraft = countResponse?.data.countDraft || 0
     const countPublished = countResponse?.data.countPublished || 0

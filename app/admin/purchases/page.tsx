@@ -51,9 +51,9 @@ function Page() {
 
     const { data: countResponse, isLoading: isCountLoading, refetch: countRefetch } = useGetCountTypeQuery()
 
-    const purchaseOrderData = (dataResponse?.data?.records as IPurchaseOrder[]) || []
+    const purchaseOrderData = (dataResponse?.data?.items as IPurchaseOrder[]) || []
 
-    const totalRecords = (dataResponse?.data?.totalRecords as number) || 0
+    const totalRecords = (dataResponse?.data?.totalItems as number) || 0
 
     const paidCount = countResponse?.data.paidCount || 0
     const unpaidCount = countResponse?.data.unpaidCount || 0

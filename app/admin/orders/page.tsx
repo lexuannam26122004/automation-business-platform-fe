@@ -47,16 +47,16 @@ function Page() {
 
     const { data: countResponse, isLoading: isCountLoading, refetch: countRefetch } = useGetCountTypeQuery()
 
-    const orderData = dataResponse?.data?.records as IOrder[]
+    const orderData = dataResponse?.data?.items as IOrder[]
 
-    const totalRecords = (dataResponse?.data?.totalRecords as number) || 0
+    const totalRecords = (dataResponse?.data?.totalItems as number) || 0
 
-    const pendingCount = countResponse?.data.pendingCount || 0
-    const processingCount = countResponse?.data.processingCount || 0
-    const shippingCount = countResponse?.data.shippingCount || 0
-    const deliveredCount = countResponse?.data.deliveredCount || 0
-    const cancelledCount = countResponse?.data.cancelledCount || 0
-    const returnedCount = countResponse?.data.returnedCount || 0
+    const pendingCount = countResponse?.data.pending || 0
+    const processingCount = countResponse?.data.processing || 0
+    const shippingCount = countResponse?.data.shipping || 0
+    const deliveredCount = countResponse?.data.delivered || 0
+    const cancelledCount = countResponse?.data.cancelled || 0
+    const returnedCount = countResponse?.data.returned || 0
 
     const handleChangePage = (event: React.ChangeEvent<unknown>, newPage: number) => {
         setPage(newPage)

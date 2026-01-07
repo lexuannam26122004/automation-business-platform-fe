@@ -363,7 +363,7 @@ const CategoryManager = () => {
     const [reorderCategories] = useReorderCategoriesMutation()
     const [changeExpanded] = useChangeExpandedMutation()
 
-    const categoriesData = (categoriesResponse?.data?.records as ICategory[]) || []
+    const categoriesData = (categoriesResponse?.data?.items as ICategory[]) || []
 
     useEffect(() => {
         const newTree = buildCategoryTree(categoriesData)

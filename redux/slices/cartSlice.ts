@@ -15,7 +15,6 @@ export const generateLocalCartId = (productId: number, selections: ICartItem[]):
         .sort((a, b) => a.optionId - b.optionId)
         .map(sel => `${sel.optionId}-${sel.optionValueId}`)
         .join('_')
-    console.log('generateLocalCartId', productId, selectionKey)
     const hash = `${productId}_${selectionKey}`
     return hashCode(hash)
 }
@@ -64,13 +63,22 @@ export const cartSlice = createSlice({
         },
         removeFromCart(state, action: PayloadAction<{ id: number }>) {
             if (!state.carts) return
-
             state.carts = state.carts.filter(cart => cart.id !== action.payload.id)
+        },
+        updateQuantity(state, action: PayloadAction<{ id: number; quantity: number }>) {
+            if (!state.carts) return
+            const item = state.carts.find(x => x.id === action.payload.id)
+            if (item) item.quantity = action.payload.quantity
+        },
+        toggleSelect(state, action: PayloadAction<{ id: number; isSelected: boolean }>) {
+            if (!state.carts) return
+            const item = state.carts.find(x => x.id === action.payload.id)
+            if (item) item.isSelected = action.payload.isSelected
         }
     }
 })
 
-export const { setCart, addToCart, removeFromCart } = cartSlice.actions
+export const { setCart, addToCart, removeFromCart, updateQuantity, toggleSelect } = cartSlice.actions
 
 export const cartSelector = (state: RootState) => state.carts
 

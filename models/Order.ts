@@ -6,7 +6,7 @@ export interface IOrder {
     orderCode: string
     customerName?: string
     customerPhone?: string
-    avatar?: string
+    avatarUrl?: string
     customerId?: string
     productQuantity: number
     orderDate: string
@@ -29,7 +29,7 @@ export interface IOrderDetail extends IOrder {
     shippingRecipient: string
     shippingDistrict: string
     shippingCity: string
-    items: IOrderItem[]
+    orderItems: IOrderItem[]
     shippingAddress: string
     billingAddress?: string
     shipBy?: string
@@ -37,13 +37,20 @@ export interface IOrderDetail extends IOrder {
     trackingCode?: string
     discountShippingFee?: number
     taxes?: number
-    histories: IOrderStatusHistory[]
+    orderHistories: IOrderStatusHistory[]
     paymentTime?: string
     carrierDeliveryTime?: string
     deliveryTime?: string
     createdBy: string
     updatedAt?: string
     updatedBy?: string
+    // Thông tin vận chuyển chi tiết
+    shippingProvider?: string
+    shippingProviderName?: string
+    shippingServiceFee?: number
+    shippingInsuranceFee?: number
+    shippingEstimatedTime?: string
+    shippingAreaName?: string
 }
 
 export interface IOrderStatusHistory {
@@ -65,15 +72,38 @@ export interface IOrderItemCreate {
     discountValue?: number
     selections: IOrderItemSelectionCreate[]
 }
+// models/Order.ts
 
+export interface IOrderItemSelectionCreate {
+    optionId: number
+    optionValueId: number
+    // BẮT BUỘC thêm theo backend:
+    optionName: string
+    optionValue: string
+}
+
+export interface IOrderItemCreate {
+    productId: number
+    quantity: number
+    price: number
+    discountPrice: number
+    discountType?: string
+    discountValue?: number
+    selections: IOrderItemSelectionCreate[]
+
+    // BẮT BUỘC thêm theo backend:
+    variantCombinationId: number
+}
+
+// (không bắt buộc) cho an toàn có thể để các field giảm giá là optional
 export interface IOrderCreate {
     paymentMethod: string
     shippingFee: number
     paymentTime?: string
     customerNote: string
     taxes: number
-    discountShippingFee: number
-    discountAmount: number
+    discountShippingFee?: number
+    discountAmount?: number
     subTotal: number
 
     items: IOrderItemCreate[]
@@ -86,6 +116,30 @@ export interface IOrderCreate {
     shippingDistrict: string
     shippingCity: string
     clientIpAddress?: string
+
+    shippingProvider?: string
+    shippingProvinceId?: number
+    shippingDistrictId?: number
+    shippingWardCode?: string
+
+    // Thông tin vận chuyển chi tiết
+    shippingProviderName?: string
+    shippingServiceFee?: number
+    shippingInsuranceFee?: number
+    shippingEstimatedTime?: string
+    shippingAreaName?: string
+}
+
+// Nếu bạn đang dùng interface dưới cho trang “đơn hàng của tôi”,
+// backend summary KHÔNG trả items => cho optional để không vỡ type.
+export interface IUserOrderGetAll {
+    id: number
+    orderCode: string
+    orderStatus: string
+    orderDate: string
+    trackingCode: string
+    totalAmount: number
+    orderItems?: IOrderItemShort[] // <- đổi thành optional
 }
 
 export interface IOrderFilter extends IFilter {
@@ -102,22 +156,46 @@ export interface IUserOrderFilter {
     orderCode?: string
 }
 
-export interface IUserOrderGetAll {
-    id: number
-    orderCode: string
-    orderStatus: string
-    orderDate: string
-    trackingCode: string
-    totalAmount: number
-    items: IOrderItemShort[]
-}
-
 export interface IOrderItemShort {
-    image?: string
+    imageUrl?: string
     productName: string
     sku: string
     variants: string
     price: number
     discountPrice: number
     quantity: number
+}
+
+export interface IShipOrderRequest {
+    orderCode: string
+    provider?: string
+    note?: string
+    requiredNote?: string
+    serviceId?: number
+    serviceTypeId?: number
+    length?: number
+    width?: number
+    height?: number
+    transport?: string
+    pickDate?: string
+    pickWorkShift?: number
+    deliverWorkShift?: number
+}
+
+export interface IShipOrderFeeDetails {
+    serviceFee: number
+    insuranceFee: number
+    couponDiscount?: number
+    pickStationFee?: number
+    deliverStationFee?: number
+}
+
+export interface IShipOrderResult {
+    success: boolean
+    provider: string
+    trackingCode: string
+    totalFee: number
+    estimatedDeliveryTime?: string
+    message: string
+    feeDetails?: IShipOrderFeeDetails
 }

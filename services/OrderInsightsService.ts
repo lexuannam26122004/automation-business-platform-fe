@@ -34,7 +34,7 @@ export const OrderInsightsApis = createApi({
         exportDetailedOrderReport: builder.query<Blob, IDateRange>({
             async queryFn(arg, _api, _extraOptions, baseQuery) {
                 const { fromDate, toDate } = arg
-                const token = sessionStorage.getItem('auth_token')
+                const token = localStorage.getItem('accessToken')
                 const url = `/export?fromDate=${fromDate}&toDate=${toDate}`
 
                 const result = await baseQuery({

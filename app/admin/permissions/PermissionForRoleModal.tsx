@@ -42,8 +42,8 @@ function PermissionForRoleModal({ data, open, onClose }: Props) {
 
     // Hàm async đảm bảo dispatch xong dữ liệu
     const loadData = async () => {
-        if (sysFunctionData?.data?.records) {
-            await dispatch(tablePermissionSlice.actions.addDefaultData(sysFunctionData.data.records))
+        if (sysFunctionData?.data?.items) {
+            await dispatch(tablePermissionSlice.actions.addDefaultData(sysFunctionData.data.items))
         }
         if (jsonRoleData?.data?.jsonRoleHasFunctions) {
             await dispatch(tablePermissionSlice.actions.addRoleData(jsonRoleData.data.jsonRoleHasFunctions))

@@ -47,7 +47,7 @@ const LoginForm: React.FC = () => {
     }
 
     const handleSubmit = async (e: React.FormEvent) => {
-        const token = sessionStorage.getItem('auth_token')
+        const token = localStorage.getItem('accessToken')
 
         if (!token) {
             router.push('/auth/login')

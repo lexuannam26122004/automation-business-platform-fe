@@ -5,7 +5,7 @@ import { IResponse } from '@/models/Common'
 
 export const UserProductApis = createApi({
     reducerPath: 'UserProductApis',
-    baseQuery: createBaseQuery('user/products'),
+    baseQuery: createBaseQuery('products'),
     endpoints: builder => ({
         searchProduct: builder.query<IResponse, IProductFilter>({
             query: filter => {
@@ -19,16 +19,16 @@ export const UserProductApis = createApi({
                     if (filter.sortBy) params.append('SortBy', filter.sortBy)
                     if (filter.isActive !== undefined) params.append('IsActive', filter.isActive.toString())
                     if (filter.typeSection) params.append('TypeSection', filter.typeSection)
-                    if (filter.categoryIds && filter.categoryIds.length > 0) {
-                        filter.categoryIds.forEach(id => params.append('CategoryId', id.toString()))
+                    if (filter.categoryId) {
+                        params.append('CategoryId', filter.categoryId.toString())
                     }
                     if (filter.brands && filter.brands.length > 0) {
-                        filter.brands.forEach(brand => params.append('Brand', brand))
+                        filter.brands.forEach(brand => params.append('BrandIds', brand.toString()))
                     }
                     if (filter.stockStatus) params.append('StockStatus', filter.stockStatus)
                     if (filter.priceRange) params.append('PriceRange', filter.priceRange)
                     if (filter.featureIds && filter.featureIds.length > 0) {
-                        filter.featureIds.forEach(id => params.append('FeatureId', id.toString()))
+                        filter.featureIds.forEach(id => params.append('FeatureIds', id.toString()))
                     }
                 }
 
@@ -84,6 +84,18 @@ export const UserProductApis = createApi({
                 const queryString = params.toString()
                 return queryString ? `/export?${queryString}` : ''
             }
+        }),
+        getProductsByImage: builder.query<IResponse, { file: File; searchKey: string }>({
+            query: ({ file }) => {
+                const formData = new FormData()
+                formData.append('image', file)
+
+                return {
+                    url: 'search-by-image',
+                    method: 'POST',
+                    body: formData
+                }
+            }
         })
     })
 })
@@ -96,6 +108,7 @@ export const {
     useGetRecommendedProductsQuery,
     useGetProductNameQuery,
     useGetCompareProductByIdQuery,
+    useGetProductsByImageQuery,
     useGetByIdProductQuery,
     useExportProductQuery,
     useLazySearchProductQuery

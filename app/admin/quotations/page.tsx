@@ -47,9 +47,9 @@ function Page() {
 
     const { data: countResponse, isLoading: isCountLoading, refetch: countRefetch } = useGetCountQuotesTypeQuery()
 
-    const quotationData = (dataResponse?.data?.records as IQuotation[]) || []
+    const quotationData = (dataResponse?.data?.items as IQuotation[]) || []
 
-    const totalRecords = (dataResponse?.data?.totalRecords as number) || 0
+    const totalRecords = (dataResponse?.data?.totalItems as number) || 0
 
     const countPending = countResponse?.data.pendingCount || 0
     const countCompleted = countResponse?.data.completed || 0

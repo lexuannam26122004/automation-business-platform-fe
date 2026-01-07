@@ -48,9 +48,9 @@ function Page() {
 
     const { data: countResponse, isLoading: countLoading, refetch: countRefetch } = useGetCustomerCountTypeQuery()
 
-    const couponData = (dataResponse?.data?.records as ICustomer[]) || []
+    const couponData = (dataResponse?.data?.items as ICustomer[]) || []
 
-    const totalRecords = (dataResponse?.data?.totalRecords as number) || 0
+    const totalRecords = (dataResponse?.data?.totalItems as number) || 0
 
     const countSilver = countResponse?.data.countSilver || 0
     const countGold = countResponse?.data.countGold || 0

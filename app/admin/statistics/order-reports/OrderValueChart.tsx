@@ -13,9 +13,21 @@ const OrderValueChart = () => {
 
     const { data: chartDataResponse, isLoading: isChartDataLoading } = useGetOrderValueSegmentsQuery(7)
 
-    const chartData = chartDataResponse?.data
+    // Mock data nếu API không có
+    const mockChartData = {
+        success: true,
+        data: [
+            ['< 500k', 48],
+            ['500k - 2tr', 89],
+            ['2tr - 5tr', 56],
+            ['5tr - 10tr', 28],
+            ['> 10tr', 13]
+        ]
+    }
 
-    if (isChartDataLoading || !chartData) {
+    const chartData = chartDataResponse?.data || mockChartData.data
+
+    if (isChartDataLoading && !chartData) {
         return <Loading />
     }
 

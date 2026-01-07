@@ -23,7 +23,12 @@ import {
 import { useTranslation } from 'react-i18next'
 import EditRoundedIcon from '@mui/icons-material/EditRounded'
 import { formatCurrency } from '@/common/format'
-import { useGetByIdOrderQuery, useUpdateDeliveryMutation, useUpdateOrderStatusMutation } from '@/services/OrderService'
+import {
+    useGetByIdOrderQuery,
+    useUpdateDeliveryMutation,
+    useUpdateOrderStatusMutation,
+    useCreateShipOrderMutation
+} from '@/services/OrderService'
 import { usePathname } from 'next/navigation'
 import Loading from '@/components/Loading'
 import EmptyState from '@/components/EmptyState'
@@ -85,11 +90,13 @@ export default function OrderDetailPage() {
     const toast = useToast()
     const [tempStatus, setTempStatus] = React.useState('')
     const [openDialog, setOpenDialog] = React.useState(false)
+    const [openShipDialog, setOpenShipDialog] = React.useState(false)
     const [speedyDelivery, setSpeedyDelivery] = React.useState('')
     const [trackingCode, setTrackingCode] = React.useState('')
     const [isEditDelivery, setIsEditDelivery] = React.useState(false)
     const [updateOrderStatus] = useUpdateOrderStatusMutation()
     const [updateDelivery] = useUpdateDeliveryMutation()
+    const [createShipOrder] = useCreateShipOrderMutation()
     const pathName = usePathname()
     const orderId = String(pathName.split('/').pop())
     const { data: orderDetailResponse, isLoading, error: errorOrderDetail, refetch } = useGetByIdOrderQuery(orderId)
@@ -119,6 +126,23 @@ export default function OrderDetailPage() {
             .catch(() => {
                 toast('Cập nhật trạng thái đơn hàng thất bại', 'error')
             })
+    }
+
+    const handleCreateShipOrder = async () => {
+        try {
+            await createShipOrder({ orderCode: orderId, transport: 'road' })
+                .unwrap()
+                .then(() => {
+                    toast('Tạo vận đơn thành công', 'success')
+                    setOpenShipDialog(false)
+                    return refetch()
+                })
+                .catch(() => {
+                    toast('Tạo vận đơn thất bại', 'error')
+                })
+        } catch (error) {
+            toast('Tạo vận đơn thất bại', 'error')
+        }
     }
 
     if (isLoading) {
@@ -379,6 +403,38 @@ export default function OrderDetailPage() {
                             {t('COMMON.BUTTON.PRINT')}
                         </Button>
 
+                        <Button
+                            startIcon={<Package size={20} />}
+                            onClick={() => setOpenShipDialog(true)}
+                            disabled={
+                                orderDetail.orderStatus === 'delivered' ||
+                                orderDetail.orderStatus === 'cancelled' ||
+                                !!orderDetail.trackingCode
+                            }
+                            sx={{
+                                textTransform: 'none',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                                padding: '7px 20px',
+                                borderRadius: '10px',
+                                fontSize: '15px',
+                                fontWeight: 'bold',
+                                backgroundColor: '#3675ff',
+                                color: '#fff',
+                                width: 'auto',
+                                '&:hover': {
+                                    backgroundColor: '#2563eb'
+                                },
+                                '&:disabled': {
+                                    backgroundColor: '#ccc',
+                                    color: '#666'
+                                }
+                            }}
+                        >
+                            {orderDetail.trackingCode ? 'Đã tạo vận đơn' : 'Tạo vận đơn'}
+                        </Button>
+
                         {/* <Button
                             startIcon={<SquareCheckBig size={20} color='var(--text-color-button-cancel)' />}
                             disabled={orderDetail.isConfirmed}
@@ -440,7 +496,7 @@ export default function OrderDetailPage() {
                                     mt: '18px'
                                 }}
                             >
-                                {orderDetail.items.map((item, index) => {
+                                {orderDetail?.orderItems?.map((item, index) => {
                                     return (
                                         <Box
                                             key={index}
@@ -452,7 +508,7 @@ export default function OrderDetailPage() {
                                             }}
                                         >
                                             <Avatar
-                                                src={item.image}
+                                                src={item.imageUrl}
                                                 sx={{
                                                     width: '60px',
                                                     height: '60px',
@@ -849,7 +905,7 @@ export default function OrderDetailPage() {
                                         width: '58%'
                                     }}
                                 >
-                                    {orderDetail.histories.map((history, index) => {
+                                    {orderDetail?.orderHistories?.map((history, index) => {
                                         return (
                                             <Box
                                                 key={index}
@@ -878,7 +934,7 @@ export default function OrderDetailPage() {
                                                         }}
                                                     ></Box>
 
-                                                    {index !== orderDetail.histories.length - 1 && (
+                                                    {index !== orderDetail.orderHistories.length - 1 && (
                                                         <Box sx={{ flexGrow: 1 }}>
                                                             <Divider
                                                                 orientation='vertical'
@@ -1420,7 +1476,7 @@ export default function OrderDetailPage() {
                                 }}
                             >
                                 <Avatar
-                                    src={orderDetail.avatar}
+                                    src={orderDetail.avatarUrl}
                                     sx={{
                                         width: '50px',
                                         height: '50px'
@@ -1546,7 +1602,7 @@ export default function OrderDetailPage() {
                                                         color: 'var(--label-title-color)'
                                                     }}
                                                 >
-                                                    {t('COMMON.ORDER.SHIP_BY')}
+                                                    {t('COMMON.ORDER.SHIPPING')}
                                                 </Typography>
                                             </TableCell>
 
@@ -1615,95 +1671,6 @@ export default function OrderDetailPage() {
                                                             }
                                                         }}
                                                     />
-                                                )}
-                                            </TableCell>
-                                        </TableRow>
-
-                                        <TableRow>
-                                            <TableCell
-                                                sx={{
-                                                    width: '120px',
-                                                    border: 'none',
-                                                    padding: '10px 0',
-                                                    textAlign: 'left'
-                                                }}
-                                            >
-                                                <Typography
-                                                    sx={{
-                                                        fontSize: '15px',
-                                                        color: 'var(--label-title-color)'
-                                                    }}
-                                                >
-                                                    {t('COMMON.ORDER.SPEEDY')}
-                                                </Typography>
-                                            </TableCell>
-
-                                            <TableCell
-                                                sx={{
-                                                    border: 'none',
-                                                    padding: '10px 0'
-                                                }}
-                                            >
-                                                {' '}
-                                                {isEditDelivery ? (
-                                                    <TextField
-                                                        value={speedyDelivery}
-                                                        onChange={e => setSpeedyDelivery(e.target.value)}
-                                                        variant='outlined'
-                                                        size='small'
-                                                        sx={{
-                                                            width: '100%',
-                                                            '& fieldset': {
-                                                                borderRadius: '8px',
-                                                                color: 'var(--text-color)',
-                                                                borderColor: 'var(--border-color)'
-                                                            },
-                                                            '& .MuiInputBase-root': {
-                                                                paddingRight: '8px'
-                                                            },
-                                                            '& .MuiInputBase-input': {
-                                                                paddingRight: '8px',
-                                                                color: 'var(--text-color)',
-                                                                fontSize: '16px',
-                                                                '&::placeholder': {
-                                                                    color: 'var(--placeholder-color)',
-                                                                    opacity: 1
-                                                                }
-                                                            },
-                                                            '& .MuiOutlinedInput-root:hover fieldset': {
-                                                                borderColor: 'var(--field-color-hover)'
-                                                            },
-                                                            '& .MuiOutlinedInput-root.Mui-error:hover fieldset': {
-                                                                borderColor: 'var(--error-color) !important' // Màu lỗi khi hover
-                                                            },
-                                                            '& .MuiOutlinedInput-root.Mui-error fieldset': {
-                                                                borderColor: 'var(--error-color) !important' // Màu lỗi khi hover
-                                                            },
-                                                            '& .MuiOutlinedInput-root.Mui-focused fieldset': {
-                                                                borderColor: 'var(--field-color-selected)'
-                                                            },
-                                                            '& .MuiInputLabel-root': {
-                                                                color: 'var(--placeholder-color)'
-                                                            },
-                                                            '& .MuiInputLabel-root.Mui-focused': {
-                                                                fontWeight: 'bold',
-                                                                color: 'var(--field-color-selected)'
-                                                            },
-                                                            '& .MuiInputLabel-root.Mui-error': {
-                                                                color: 'var(--error-color)'
-                                                            }
-                                                        }}
-                                                    />
-                                                ) : (
-                                                    <Typography
-                                                        sx={{
-                                                            fontSize: '15px',
-                                                            color: 'var(--text-color)',
-                                                            textAlign: 'left'
-                                                        }}
-                                                    >
-                                                        {orderDetail.speedyDelivery}
-                                                    </Typography>
                                                 )}
                                             </TableCell>
                                         </TableRow>
@@ -1801,31 +1768,144 @@ export default function OrderDetailPage() {
                             </TableContainer>
                         </Box>
 
-                        <Divider
-                            sx={{
-                                borderColor: 'var(--border-color)',
-                                mt: '24px',
-                                mx: '-24px',
-                                borderStyle: 'dashed'
-                            }}
-                        />
+                        <Box>
+                            {orderDetail.shippingProviderName && (
+                                <Box
+                                    sx={{
+                                        mt: '20px',
+                                        mb: '24px',
+                                        background: 'linear-gradient(to right, #eff6ff, #eef2ff)',
+                                        borderRadius: '12px',
+                                        padding: '16px',
+                                        border: '1px solid #bfdbfe'
+                                    }}
+                                >
+                                    <Box
+                                        sx={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '12px',
+                                            mb: '12px'
+                                        }}
+                                    >
+                                        <Avatar
+                                            src={
+                                                orderDetail.shippingProvider === 'ghn'
+                                                    ? '/images/ghn.jpg'
+                                                    : '/images/ghtk.jpg'
+                                            }
+                                            alt={orderDetail.shippingProviderName}
+                                            sx={{
+                                                width: '40px',
+                                                height: '40px',
+                                                borderRadius: '8px',
+                                                backgroundColor: '#fff'
+                                            }}
+                                        />
+                                        <Box sx={{ flex: 1 }}>
+                                            <Typography
+                                                sx={{
+                                                    fontWeight: '600',
+                                                    fontSize: '15px',
+                                                    color: '#1f2937'
+                                                }}
+                                            >
+                                                {orderDetail.shippingProviderName}
+                                            </Typography>
+                                            {orderDetail.shippingEstimatedTime && (
+                                                <Typography
+                                                    sx={{
+                                                        fontSize: '13px',
+                                                        color: '#6b7280',
+                                                        mt: '2px'
+                                                    }}
+                                                >
+                                                    {orderDetail.shippingEstimatedTime}
+                                                </Typography>
+                                            )}
+                                        </Box>
+                                    </Box>
 
-                        <Box
-                            sx={{
-                                mt: '24px'
-                            }}
-                        >
-                            <Typography
-                                sx={{
-                                    color: 'var(--text-color)',
-                                    fontWeight: 'bold',
-                                    fontSize: '18px',
-                                    display: 'flex',
-                                    alignItems: 'center'
-                                }}
-                            >
-                                {t('COMMON.ORDER.SHIPPING')}
-                            </Typography>
+                                    {(orderDetail.shippingServiceFee !== null ||
+                                        orderDetail.shippingInsuranceFee !== null) && (
+                                        <Box>
+                                            <Box
+                                                sx={{
+                                                    display: 'flex',
+                                                    flexDirection: 'column',
+                                                    gap: '4px',
+                                                    fontSize: '15px',
+                                                    mb: '14px'
+                                                }}
+                                            >
+                                                {/* {orderDetail.shippingServiceFee !== null && (
+                                                    <Box
+                                                        sx={{
+                                                            display: 'flex',
+                                                            justifyContent: 'space-between',
+                                                            color: '#6b7280'
+                                                        }}
+                                                    >
+                                                        <Typography sx={{ fontSize: '15px' }}>Phí dịch vụ:</Typography>
+                                                        <Typography sx={{ fontSize: '15px', fontWeight: '500' }}>
+                                                            {formatCurrency(orderDetail.shippingServiceFee)}
+                                                        </Typography>
+                                                    </Box>
+                                                )} */}
+                                                {orderDetail.shippingInsuranceFee !== null && (
+                                                    <Box
+                                                        sx={{
+                                                            display: 'flex',
+                                                            justifyContent: 'space-between',
+                                                            color: '#6b7280'
+                                                        }}
+                                                    >
+                                                        <Typography sx={{ fontSize: '15px' }}>Phí bảo hiểm:</Typography>
+                                                        <Typography sx={{ fontSize: '15px', fontWeight: '500' }}>
+                                                            {formatCurrency(orderDetail.shippingInsuranceFee)}
+                                                        </Typography>
+                                                    </Box>
+                                                )}
+                                                {orderDetail.shippingAreaName !== null && (
+                                                    <Box
+                                                        sx={{
+                                                            display: 'flex',
+                                                            justifyContent: 'space-between',
+                                                            color: '#6b7280'
+                                                        }}
+                                                    >
+                                                        <Typography sx={{ fontSize: '15px' }}>Khu vực:</Typography>
+                                                        <Typography
+                                                            sx={{
+                                                                fontSize: '15px',
+                                                                fontWeight: '500',
+                                                                textTransform: 'uppercase'
+                                                            }}
+                                                        >
+                                                            {orderDetail.shippingAreaName}
+                                                        </Typography>
+                                                    </Box>
+                                                )}
+                                            </Box>
+                                            <Box
+                                                sx={{
+                                                    display: 'flex',
+                                                    justifyContent: 'space-between',
+                                                    color: '#2563eb',
+                                                    fontWeight: 'bold',
+                                                    pt: '12px',
+                                                    borderTop: '1px solid #bfdbfe'
+                                                }}
+                                            >
+                                                <Typography sx={{ fontSize: '15px' }}>Tổng phí vận chuyển:</Typography>
+                                                <Typography sx={{ fontSize: '15px' }}>
+                                                    {formatCurrency(orderDetail.shippingFee)}
+                                                </Typography>
+                                            </Box>
+                                        </Box>
+                                    )}
+                                </Box>
+                            )}
 
                             <TableContainer>
                                 <Table sx={{ tableLayout: 'fixed', width: '100%' }}>
@@ -1836,7 +1916,7 @@ export default function OrderDetailPage() {
                                                     width: '120px',
                                                     border: 'none',
                                                     verticalAlign: 'top',
-                                                    padding: '20px 0 10px'
+                                                    padding: '0 0 10px'
                                                 }}
                                             >
                                                 <Typography
@@ -1852,7 +1932,7 @@ export default function OrderDetailPage() {
                                             <TableCell
                                                 sx={{
                                                     border: 'none',
-                                                    padding: '20px 0 10px'
+                                                    padding: '0 0 10px'
                                                 }}
                                             >
                                                 <Typography
@@ -1937,7 +2017,7 @@ export default function OrderDetailPage() {
                                                         textAlign: 'left'
                                                     }}
                                                 >
-                                                    {orderDetail.shippingAddress}
+                                                    {`${orderDetail.shippingAddress}, ${orderDetail.shippingDistrict}, ${orderDetail.shippingCity}`}
                                                 </Typography>
                                             </TableCell>
                                         </TableRow>
@@ -2072,6 +2152,56 @@ export default function OrderDetailPage() {
                                 </Box>
                             )}
 
+                            {orderDetail.paymentMethod === 'stripe' && (
+                                <Box
+                                    sx={{
+                                        mt: '20px',
+                                        display: 'flex',
+                                        gap: '20px',
+                                        alignItems: 'center',
+                                        marginLeft: 'auto'
+                                    }}
+                                >
+                                    <Avatar
+                                        src='/images/stripe.png'
+                                        sx={{
+                                            borderRadius: '0px',
+                                            width: '60px',
+                                            height: '30px'
+                                        }}
+                                    />
+
+                                    <Box>
+                                        <Typography
+                                            sx={{
+                                                fontSize: '15px',
+                                                color: 'var(--text-color)',
+                                                fontWeight: 'bold'
+                                            }}
+                                        >
+                                            {t('COMMON.ORDER.PAY_VIA')} Stripe
+                                        </Typography>
+
+                                        <Typography
+                                            sx={{
+                                                fontSize: '15px',
+                                                color: 'var(--label-title-color)'
+                                            }}
+                                        >
+                                            {orderDetail.paymentTime
+                                                ? new Date(orderDetail.paymentTime).toLocaleDateString('vi-VN', {
+                                                      year: 'numeric',
+                                                      month: '2-digit',
+                                                      day: '2-digit',
+                                                      hour: '2-digit',
+                                                      minute: '2-digit'
+                                                  })
+                                                : t('COMMON.PURCHASE_ORDER.UNPAID')}
+                                        </Typography>
+                                    </Box>
+                                </Box>
+                            )}
+
                             {orderDetail.paymentMethod === 'cod' && (
                                 <Box
                                     sx={{
@@ -2136,6 +2266,19 @@ export default function OrderDetailPage() {
                     buttonCancel={t('COMMON.ALERT_DIALOG.CANCEL')}
                     buttonConfirm={'Xác nhận'}
                     onConfirm={dateTime => handleUpdateOrderStatus(dateTime)}
+                />
+            )}
+            {openShipDialog && (
+                <AlertDialog
+                    title={'Tạo vận đơn'}
+                    isLoading={false}
+                    content={'Bạn có chắc chắn muốn tạo vận đơn cho đơn hàng này?'}
+                    status={''}
+                    open={openShipDialog}
+                    setOpen={() => setOpenShipDialog(false)}
+                    buttonCancel={t('COMMON.ALERT_DIALOG.CANCEL')}
+                    buttonConfirm={'Xác nhận'}
+                    onConfirm={handleCreateShipOrder}
                 />
             )}
         </>

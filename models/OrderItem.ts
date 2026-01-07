@@ -2,10 +2,10 @@ export interface IOrderItem {
     id: number
     productId: string
     productName: string
-    image: string
+    imageUrl: string
     variants: string
     quantity: number
     price: number
-    subtotal: number
+    discountPrice: number
     sku?: string
 }

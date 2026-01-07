@@ -24,7 +24,7 @@ import { debounce } from 'lodash'
 import { useCallback } from 'react'
 import Loading from '@/components/Loading'
 import { CirclePlus } from 'lucide-react'
-import { useSearchCouponQuery, useGetCountTypeQuery } from '@/services/CouponService'
+import { useAdminGetAllWarrantiesQuery } from '@/services/WarrantyService'
 import { IWarranty, IWarrantyFilter } from '@/models/Warranty'
 import dayjs from 'dayjs'
 import { DatePicker } from '@mui/x-date-pickers'
@@ -32,146 +32,25 @@ import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs'
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
 import { convertToVietnamTime } from '@/common/format'
 
-const warranties: IWarranty[] = [
+const WARRANTY_STATUSES = {
+    ACTIVE: 'Active',
+    EXPIRED: 'Expired',
+    CLAIMED: 'Claimed'
+}
+
+const mockWarranties: IWarranty[] = [
     {
-        id: '1',
-        orderId: '101',
-        productId: '1001',
-        warrantyStart: '2024-01-01',
-        warrantyEnd: '2026-01-01',
+        id: 1,
+        orderId: 101,
+        orderCode: 'ORD101',
+        productId: 1001,
+        productName: 'Sản phẩm A',
         description: 'Bảo hành sản phẩm A',
         serialNumber: 'SN1001',
-        avatarPath: null,
-        fullName: 'Nguyễn Văn A',
-        phoneNumber: '0901234567',
-        createdBy: '2024-01-01',
-        productName: 'Sản phẩm A'
-    },
-    {
-        id: '2',
-        orderId: '102',
-        productId: '1002',
-        warrantyStart: '2023-06-15',
-        warrantyEnd: '2025-06-15',
-        description: 'Bảo hành sản phẩm B',
-        serialNumber: 'SN1002',
-        avatarPath: null,
-        fullName: 'Trần Thị B',
-        phoneNumber: '0912345678',
-        createdBy: '2023-06-15',
-        productName: 'Sản phẩm B'
-    },
-    {
-        id: '3',
-        orderId: '103',
-        productId: '1003',
-        warrantyStart: '2022-12-10',
-        warrantyEnd: '2024-12-10',
-        description: 'Bảo hành sản phẩm C',
-        serialNumber: 'SN1003',
-        avatarPath: null,
-        fullName: 'Lê Văn C',
-        phoneNumber: '0923456789',
-        createdBy: '2022-12-10',
-        productName: 'Sản phẩm C'
-    },
-    {
-        id: '4',
-        orderId: '104',
-        productId: '1004',
-        warrantyStart: '2023-03-05',
-        warrantyEnd: '2025-03-05',
-        description: 'Bảo hành sản phẩm D',
-        serialNumber: 'SN1004',
-        avatarPath: null,
-        fullName: 'Phạm Thị D',
-        phoneNumber: '0934567890',
-        createdBy: '2023-03-05',
-        productName: 'Sản phẩm D'
-    },
-    {
-        id: '5',
-        orderId: '105',
-        productId: '1005',
-        warrantyStart: '2021-09-20',
-        warrantyEnd: '2023-09-20',
-        description: 'Bảo hành sản phẩm E',
-        serialNumber: 'SN1005',
-        avatarPath: null,
-        fullName: 'Đỗ Văn E',
-        phoneNumber: '0945678901',
-        createdBy: '2021-09-20',
-        productName: 'Sản phẩm E'
-    },
-    {
-        id: '6',
-        orderId: '106',
-        productId: '1006',
-        warrantyStart: '2024-02-01',
-        warrantyEnd: '2026-02-01',
-        description: 'Bảo hành sản phẩm F',
-        serialNumber: 'SN1006',
-        avatarPath: null,
-        fullName: 'Ngô Thị F',
-        phoneNumber: '0956789012',
-        createdBy: '2024-02-01',
-        productName: 'Sản phẩm F'
-    },
-    {
-        id: '7',
-        orderId: '107',
-        productId: '1007',
-        warrantyStart: '2022-11-11',
-        warrantyEnd: '2024-11-11',
-        description: 'Bảo hành sản phẩm G',
-        serialNumber: 'SN1007',
-        avatarPath: null,
-        fullName: 'Bùi Văn G',
-        phoneNumber: '0967890123',
-        createdBy: '2022-11-11',
-        productName: 'Sản phẩm G'
-    },
-    {
-        id: '8',
-        orderId: '108',
-        productId: '1008',
-        warrantyStart: '2023-07-07',
-        warrantyEnd: '2025-07-07',
-        description: 'Bảo hành sản phẩm H',
-        serialNumber: 'SN1008',
-        avatarPath: null,
-        fullName: 'Hoàng Thị H',
-        phoneNumber: '0978901234',
-        createdBy: '2023-07-07',
-        productName: 'Sản phẩm H'
-    },
-    {
-        id: '9',
-        orderId: '109',
-        productId: '1009',
-        warrantyStart: '2021-12-01',
-        warrantyEnd: '2023-12-01',
-        description: 'Bảo hành sản phẩm I',
-        serialNumber: 'SN1009',
-        avatarPath: null,
-        fullName: 'Vũ Văn I',
-        phoneNumber: '0989012345',
-        createdBy: '2021-12-01',
-        productName: 'Sản phẩm I'
-    },
-    {
-        id: '10',
-        orderId: '110',
-        productId: '1010',
-        warrantyStart: '2023-04-25',
-        warrantyEnd: '2025-04-25',
-        description: 'Bảo hành sản phẩm J',
-        serialNumber: 'SN1010',
-        avatarPath: null,
-        fullName: 'Lý Thị J',
-        phoneNumber: '0990123456',
-        createdBy: '2023-04-25',
-        productName: 'Sản phẩm J'
+        warrantyStatus: 'Active',
+        warrantyStart: '2024-01-01',
+        warrantyEnd: '2026-01-01',
+        createdAt: '2024-01-01'
     }
 ]
 
@@ -185,21 +64,19 @@ function Page() {
     const [filter, setFilter] = useState<IWarrantyFilter>({
         pageSize: 10,
         pageNumber: 1,
-        fromDate: dayjs().format('YYYY-MM-DD'),
+        fromDate: dayjs().subtract(30, 'day').format('YYYY-MM-DD'),
         toDate: dayjs().format('YYYY-MM-DD')
     })
     const [keyword, setKeyword] = useState('')
+    const [currentTab, setCurrentTab] = useState(0)
 
-    const { data: dataResponse, isLoading, isFetching, refetch } = useSearchCouponQuery(filter)
+    const { data: dataResponse, isLoading, isFetching, refetch } = useAdminGetAllWarrantiesQuery(filter)
 
-    const { data: countResponse, isLoading: countLoading, refetch: countRefetch } = useGetCountTypeQuery()
+    const warrantyData = dataResponse?.data?.items || mockWarranties
+    const totalRecords = (dataResponse?.data?.totalItems as number) || mockWarranties.length
 
-    const couponData = dataResponse?.data?.records || (warranties as IWarranty[])
-
-    const totalRecords = (dataResponse?.data?.totalRecords as number) || 0
-
-    const countSuccessful = countResponse?.data.countSuccessful || 7
-    const countFailed = countResponse?.data.countFailed || 3
+    const countActive = warrantyData.filter((w: IWarranty) => w.warrantyStatus === WARRANTY_STATUSES.ACTIVE).length
+    const countExpired = warrantyData.filter((w: IWarranty) => w.warrantyStatus === WARRANTY_STATUSES.EXPIRED).length
 
     const handleChangePage = (event: React.ChangeEvent<unknown>, newPage: number) => {
         setPage(newPage)
@@ -225,17 +102,16 @@ function Page() {
 
     const refetchPage = () => {
         refetch()
-        countRefetch()
     }
 
     const debouncedSetFilter = useCallback(
         debounce(value => {
             setFilter(prev => ({
                 ...prev,
-                keyword: value,
+                serialNumber: value,
                 pageNumber: 1
             }))
-        }, 100),
+        }, 300),
         []
     )
 
@@ -246,37 +122,44 @@ function Page() {
     }
 
     useEffect(() => {
-        if (!isFetching && couponData) {
-            const from = (page - 1) * Number(rowsPerPage) + Math.min(1, couponData?.length)
+        if (!isFetching && warrantyData) {
+            const from = (page - 1) * Number(rowsPerPage) + Math.min(1, warrantyData?.length)
             setFrom(from)
 
-            const to = Math.min(couponData?.length + (page - 1) * Number(rowsPerPage), totalRecords)
+            const to = Math.min(warrantyData?.length + (page - 1) * Number(rowsPerPage), totalRecords)
             setTo(to)
         }
-    }, [isFetching, couponData, page, rowsPerPage])
+    }, [isFetching, warrantyData, page, rowsPerPage, totalRecords])
 
     useEffect(() => {
         refetch()
     }, [filter])
 
-    const [currentTab, setCurrentTab] = useState(0)
-
     const handleChangeTabs = (newValue: number) => {
         setCurrentTab(newValue)
-        if (newValue !== undefined) {
+        setPage(1)
+        if (newValue === 1) {
             setFilter(prev => ({
                 ...prev,
-                isType: newValue
+                warrantyStatus: WARRANTY_STATUSES.ACTIVE,
+                pageNumber: 1
+            }))
+        } else if (newValue === 2) {
+            setFilter(prev => ({
+                ...prev,
+                warrantyStatus: WARRANTY_STATUSES.EXPIRED,
+                pageNumber: 1
             }))
         } else {
             setFilter(prev => ({
                 ...prev,
-                isType: undefined
+                warrantyStatus: undefined,
+                pageNumber: 1
             }))
         }
     }
 
-    if (isLoading || countLoading) {
+    if (isLoading) {
         return <Loading />
     }
 
@@ -367,7 +250,7 @@ function Page() {
                                                         : 'var(--text-color-all)'
                                             }}
                                         >
-                                            {countSuccessful + countFailed}
+                                            {countActive + countExpired}
                                         </Box>
                                     </Box>
                                 }
@@ -386,7 +269,7 @@ function Page() {
                                 }}
                                 label={
                                     <Box style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        {t('COMMON.WARRANTY.IN_WARRANTY')}
+                                        {t('COMMON.WARRANTY.ACTIVE')}
                                         <Box
                                             style={{
                                                 ...badgeStyle,
@@ -400,7 +283,7 @@ function Page() {
                                                         : 'var(--text-color-success)'
                                             }}
                                         >
-                                            {countSuccessful}
+                                            {countActive}
                                         </Box>
                                     </Box>
                                 }
@@ -419,7 +302,7 @@ function Page() {
                                 }}
                                 label={
                                     <Box style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        {t('COMMON.WARRANTY.OUT_OF_WARRANTY')}
+                                        {t('COMMON.WARRANTY.EXPIRED')}
                                         <Box
                                             style={{
                                                 ...badgeStyle,
@@ -433,7 +316,7 @@ function Page() {
                                                         : 'var(--text-color-cancel)'
                                             }}
                                         >
-                                            {countFailed}
+                                            {countExpired}
                                         </Box>
                                     </Box>
                                 }
@@ -449,7 +332,7 @@ function Page() {
                             <TextField
                                 id='location-search'
                                 type='search'
-                                placeholder={t('COMMON.WARRANTY.SEARCH')}
+                                placeholder={t('COMMON.WARRANTY.SEARCH_PLACEHOLDER')}
                                 variant='outlined'
                                 required
                                 value={keyword}
@@ -615,13 +498,13 @@ function Page() {
                                 whiteSpace: 'nowrap',
                                 textTransform: 'none'
                             }}
-                            onClick={() => router.push('/admin/suppliers/create')}
+                            onClick={() => router.push('/admin/warranty/create')}
                         >
                             {t('COMMON.BUTTON.CREATE')}
                         </Button>
                     </Box>
 
-                    <WarrantyTable data={warranties} refetch={refetchPage} setFilter={setFilter} />
+                    <WarrantyTable data={warrantyData} refetch={refetchPage} setFilter={setFilter} />
 
                     <Box display='flex' alignItems='center' justifyContent='space-between' padding='24px'>
                         <Box display='flex' alignItems='center'>

@@ -25,12 +25,12 @@ function Page() {
 
     // const { data: responseData, isLoading } = useStatsDisplayQuery(currentDate.toISOString().split('T')[0])
 
-    const totalWarranty = responseData?.data?.statsByDay[0]?.totalWarranty || 0
-    const averageTime = responseData?.data?.statsByDay[0]?.averageTime || 0
-    const repeatRate = responseData?.data?.statsByDay[0]?.repeatRate || 0
-    const totalWarrantyRate = responseData?.data?.rate.totalWarranty
-    const averageTimeRate = responseData?.data?.rate.averageTime
-    const repeatRateRate = responseData?.data?.rate.repeatRate
+    const totalWarranty = responseData?.data?.statsByDay?.[0]?.totalWarranty || 0
+    const averageTime = responseData?.data?.statsByDay?.[0]?.averageTime || 0
+    const repeatRate = responseData?.data?.statsByDay?.[0]?.repeatRate || 0
+    const totalWarrantyRate = responseData?.data?.rate?.totalWarranty || 0
+    const averageTimeRate = responseData?.data?.rate?.averageTime || 0
+    const repeatRateRate = responseData?.data?.rate?.repeatRate || 0
 
     return (
         <Box

@@ -2,11 +2,11 @@ import { IFilter } from './Common'
 
 export interface IFeature {
     id: number
-    featureName: string
+    name: string
 }
 
 export interface IFeatureCreate {
-    featureName: string
+    name: string
 }
 
 export interface IFeatureUpdate extends IFeatureCreate {

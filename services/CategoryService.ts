@@ -10,7 +10,7 @@ export interface ICategoryReorderRequest {
 
 export const CategoryApis = createApi({
     reducerPath: 'CategoryApis',
-    baseQuery: createBaseQuery('admin/categories'),
+    baseQuery: createBaseQuery('categories'),
     tagTypes: ['Category'],
     endpoints: builder => ({
         searchCategory: builder.query<IResponse, ICategoryFilter>({

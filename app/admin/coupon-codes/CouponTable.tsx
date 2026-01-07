@@ -26,7 +26,7 @@ import { useDeleteCouponMutation } from '@/services/CouponService'
 function getStatusBgColor(row: ICoupon): string {
     if (isPastDate(row.expiryDate)) {
         return 'var(--background-color-cancel)'
-    } else if (row.usageCount === row.usageLimit) {
+    } else if (row.usageCount === row.usageLimit && row.usageLimit > 0) {
         return 'var(--background-color-pending)'
     } else {
         return 'var(--background-color-success)'
@@ -36,7 +36,7 @@ function getStatusBgColor(row: ICoupon): string {
 function getBorderColor(row: ICoupon): string {
     if (isPastDate(row.expiryDate)) {
         return '1px solid var(--border-color-cancel)'
-    } else if (row.usageCount === row.usageLimit) {
+    } else if (row.usageCount === row.usageLimit && row.usageLimit > 0) {
         return '1px solid var(--border-color-pending)'
     } else {
         return '1px solid var(--border-color-success)'

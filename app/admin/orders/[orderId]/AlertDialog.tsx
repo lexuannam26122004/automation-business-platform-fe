@@ -78,7 +78,7 @@ export default function AlertDialog({
                         {content}
                     </DialogContentText>
 
-                    {status !== 'processing' && (
+                    {status !== 'processing' && status !== '' && (
                         <LocalizationProvider dateAdapter={AdapterDayjs}>
                             <DateTimePicker
                                 label={

@@ -1,6 +1,6 @@
 import { createApi } from '@reduxjs/toolkit/query/react'
 import { createBaseQuery } from './api'
-import { IOrderCreate, IOrderFilter } from '@/models/Order'
+import { IOrderCreate, IOrderFilter, IShipOrderRequest } from '@/models/Order'
 import { IResponse } from '@/models/Common'
 
 interface IOrderUpdateDelivery {
@@ -41,7 +41,7 @@ export const OrderApis = createApi({
         }),
         updateOrderStatus: builder.mutation<void, { orderCode: string; status: string; dateTime: string }>({
             query: ({ orderCode, status, dateTime }) => ({
-                url: `update-status`,
+                url: `status`,
                 method: 'PUT',
                 body: { orderCode, status, dateTime }
             })
@@ -84,8 +84,22 @@ export const OrderApis = createApi({
         }),
         getCountType: builder.query<IResponse, void>({
             query: () => ({
-                url: '/count-type',
+                url: '/count-by-status',
                 method: 'GET'
+            })
+        }),
+        shipOrder: builder.mutation<IResponse, IShipOrderRequest>({
+            query: body => ({
+                url: 'ship',
+                method: 'POST',
+                body: body
+            })
+        }),
+        createShipOrder: builder.mutation<IResponse, { orderCode: string; transport: string }>({
+            query: body => ({
+                url: 'ship',
+                method: 'POST',
+                body: body
             })
         })
     })
@@ -99,5 +113,7 @@ export const {
     useUpdateDeliveryMutation,
     useGetByIdOrderQuery,
     useExportOrderQuery,
-    useGetCountTypeQuery
+    useGetCountTypeQuery,
+    useShipOrderMutation,
+    useCreateShipOrderMutation
 } = OrderApis

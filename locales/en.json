@@ -281,9 +281,13 @@
             "TITLE": "Warranties",
             "ALL": "All warranties",
             "SEARCH": "Search by Order ID, Phone number, Serial number",
+            "SEARCH_PLACEHOLDER": "Search by serial number, product name...",
             "IN_WARRANTY_DESC": "The product is still under warranty",
             "OUT_OF_WARRANTY_DESC": "The product is out of warranty",
             "STATUS": "Status",
+            "ACTIVE": "Active",
+            "EXPIRED": "Expired",
+            "CLAIMED": "Claimed",
             "WARRANTY_PERIOD": "Warranty period",
             "HISTORY_WARRANTY": "Warranty history",
             "DESCRIPTION": "Description",
@@ -965,7 +969,8 @@
             "PRICE_5M_10M": "5 - 10 million VND",
             "PRICE_10M_50M": "10 - 50 million VND",
             "PRICE_ABOVE_50M": "Over 50 million VND",
-            "SEE_ALL": "See all"
+            "SEE_ALL": "See all",
+            "MANAGE_ADDRESSES": "Manage Addresses"
         }
     }
 }

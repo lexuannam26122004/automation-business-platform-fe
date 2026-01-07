@@ -20,7 +20,7 @@ import EmptyItem from '@/components/EmptyItem'
 import { IProductSearch } from '@/models/Product'
 import ProductCard from '../ProductCard'
 import { useSearchProductQuery } from '@/services/UserProductService'
-import { useDeleteCartMutation, useLazySearchCartQuery, useUpdateCartQuantityMutation } from '@/services/CartService'
+import { useDeleteCartMutation, useLazySearchCartQuery, useUpdateCartMutation } from '@/services/CartService'
 import { ICart } from '@/models/Cart'
 import Loading from '@/components/Loading'
 import { useDeleteFavoriteMutation } from '@/services/FavoriteService'
@@ -48,14 +48,24 @@ const CartPage = () => {
     const isFromBuyNow = searchParams.get('from-buy') === 'true'
 
     const { data: flashSaleResponse, isLoading: isLoadingResponseFlashSale } = useSearchProductQuery({
-        pageSize: 8,
+        pageSize: 12,
         pageNumber: 1,
         typeSection: 'hot_sale'
     })
 
     const [triggerSearch, { isFetching: isLoadingResponseCart }] = useLazySearchCartQuery()
+    const [updateCart] = useUpdateCartMutation()
+    const [deleteCart] = useDeleteCartMutation()
+    const [deleteFavorite] = useDeleteFavoriteMutation()
 
     const cartData = useSelector(cartSelector).carts || []
+
+    useEffect(() => {
+        if (!isAuthenticated && isAuthChecked) {
+            setCarts(cartData)
+            setShowEmptyState(cartData.length === 0)
+        }
+    }, [cartData, isAuthenticated, isAuthChecked])
 
     useEffect(() => {
         if (isAuthChecked && !isAuthenticated) {
@@ -74,17 +84,41 @@ const CartPage = () => {
             triggerSearch()
                 .unwrap()
                 .then(res => {
-                    if (isFromBuyNow) {
-                        const updatedData = res?.data?.map((item, index) => ({
-                            ...item,
-                            isSelected: index === 0
-                        }))
-                        setCarts(updatedData)
-                        setShowEmptyState(updatedData.length === 0)
-                    } else {
-                        setCarts(res?.data || [])
-                        setShowEmptyState(res?.data?.length === 0)
-                    }
+                    const serverItems = res?.data?.items ?? []
+                    console.log(123, serverItems)
+                    const mapped = serverItems.map((x, index) => {
+                        const price = x.price ?? 0
+                        const compare = x.compareAtPrice ?? 0
+                        const discountRate = compare > 0 ? Math.max(0, Math.round((1 - price / compare) * 100)) : 0
+                        const variantsText = (x.selectedOptions ?? [])
+                            .map(so => `${so.optionName}: ${so.optionValue}`)
+                            .join(', ')
+                        return {
+                            id: x.id,
+                            productId: x.productId,
+                            productName: x.productName,
+                            variantCombinationId: x.variantCombinationId,
+                            image: x.variantImageUrl || '',
+                            favoriteId: null,
+                            sku: x.sku,
+                            isFavorite: false,
+                            originalPrice: compare,
+                            discountRate,
+                            discountPrice: price,
+                            isSelected: isFromBuyNow ? index === 0 : x.isSelected,
+                            variants: variantsText,
+                            quantity: x.quantity,
+                            selections: x.selectedOptions.map(so => ({
+                                optionId: so.optionId,
+                                optionValueId: so.optionValueId,
+                                optionName: so.optionName,
+                                optionValue: so.optionValue
+                            }))
+                        } as ICart
+                    })
+                    console.log(mapped)
+                    setCarts(mapped)
+                    setShowEmptyState(mapped.length === 0)
                 })
                 .catch(() => {
                     setCarts([])
@@ -93,13 +127,9 @@ const CartPage = () => {
         }
     }, [isAuthChecked, isAuthenticated])
 
-    const productsFlashSale = Array.isArray(flashSaleResponse?.data.records)
-        ? (flashSaleResponse?.data.records as IProductSearch[])
+    const productsFlashSale = Array.isArray(flashSaleResponse?.data.items)
+        ? (flashSaleResponse?.data.items as IProductSearch[])
         : []
-
-    const [deleteFavorite] = useDeleteFavoriteMutation()
-    const [deleteCard] = useDeleteCartMutation()
-    const [changeQuantity] = useUpdateCartQuantityMutation()
 
     useEffect(() => {
         calculateSummary()
@@ -108,13 +138,10 @@ const CartPage = () => {
     const calculateSummary = () => {
         const selectedItems = carts.filter(item => item.isSelected)
         dispatch(setProducts(selectedItems))
-        const subTotal = selectedItems.reduce((total, item) => {
-            return total + item.discountPrice * item.quantity
-        }, 0)
+        const subTotal = selectedItems.reduce((total, item) => total + item.discountPrice * item.quantity, 0)
         const taxes = subTotal * 0.1
 
         setSummary({
-            ...summary,
             subTotal,
             taxes,
             totalAmount: subTotal + taxes
@@ -122,8 +149,8 @@ const CartPage = () => {
     }
 
     const debouncedChangeQuantity = useRef(
-        debounce((fn, id: number, quantity: number, snapshot) => {
-            fn({ id, quantity })
+        debounce((fn, id: number, quantity: number, isSelected: boolean, snapshot) => {
+            fn({ id, quantity, isSelected })
                 .unwrap()
                 .catch(() => {
                     setCarts(snapshot)
@@ -134,24 +161,26 @@ const CartPage = () => {
     const handleQuantityChange = (id: number, newQuantity: number) => {
         if (newQuantity < 1) return
         const snapshot = carts.map(item => ({ ...item }))
+        const target = carts.find(x => x.id === id)
+        const currentSelected = target?.isSelected ?? false
 
         setCarts(carts.map(item => (item.id === id ? { ...item, quantity: newQuantity } : item)))
 
         if (isAuthChecked && isAuthenticated) {
-            debouncedChangeQuantity(changeQuantity, id, newQuantity, snapshot)
+            debouncedChangeQuantity(updateCart, id, newQuantity, currentSelected, snapshot)
         }
     }
 
     useEffect(() => {
         return () => {
-            debouncedChangeQuantity.cancel() // cleanup nếu component unmount
+            debouncedChangeQuantity.cancel()
         }
     }, [])
 
     const handleRemoveItem = (id: number) => {
         const snapshot = carts.map(item => ({ ...item }))
         setCarts(carts.filter(item => item.id !== id))
-        deleteCard(id)
+        deleteCart(id)
             .unwrap()
             .catch(() => setCarts(snapshot))
     }
@@ -163,23 +192,40 @@ const CartPage = () => {
     const handleUpdateFavorite = (id: number) => {
         const snapshot = carts.map(item => ({ ...item }))
         const item = snapshot.find(item => item.id === id)
+        if (!item) return
         if (item.isFavorite) {
-            setCarts(prevCart => prevCart.map(item => (item.id === id ? { ...item, isFavorite: false } : item)))
+            setCarts(prev => prev.map(it => (it.id === id ? { ...it, isFavorite: false } : it)))
             deleteFavorite(item.favoriteId)
                 .unwrap()
-                .catch(() => setCarts(snapshot)) // Rollback on error
+                .catch(() => setCarts(snapshot))
         } else {
             setSelectedFavorite(item)
         }
     }
 
     const handleSelectItem = (id: number) => {
-        setCarts(carts.map(item => (item.id === id ? { ...item, isSelected: !item.isSelected } : item)))
+        const snapshot = carts.map(it => ({ ...it }))
+        const item = snapshot.find(x => x.id === id)
+        if (!item) return
+        const newSelected = !item.isSelected
+        setCarts(carts.map(x => (x.id === id ? { ...x, isSelected: newSelected } : x)))
+
+        if (isAuthChecked && isAuthenticated) {
+            updateCart({ id, quantity: item.quantity, isSelected: newSelected })
+                .unwrap()
+                .catch(() => setCarts(snapshot))
+        }
     }
 
     const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
         const isChecked = e.target.checked
+        const snapshot = carts.map(it => ({ ...it }))
         setCarts(carts.map(item => ({ ...item, isSelected: isChecked })))
+        if (isAuthChecked && isAuthenticated) {
+            Promise.all(
+                snapshot.map(it => updateCart({ id: it.id, quantity: it.quantity, isSelected: isChecked }).unwrap())
+            ).catch(() => setCarts(snapshot))
+        }
     }
 
     const allSelected = carts.length > 0 && carts.every(item => item.isSelected)
@@ -207,7 +253,7 @@ const CartPage = () => {
                         {/* Main cart content */}
                         <div className='w-full lg:w-2/3'>
                             {/* Cart items */}
-                            <div className='flex-grow'>
+                            <div className='flex-grow mb-6'>
                                 <div className='rounded-[15px] overflow-hidden w-full shadow-[0_4px_16px_rgba(0,0,0,0.1)] bg-[var(--background-color-item)]'>
                                     {/* Header */}
                                     <div className='px-6 border-b border-gray-100'>
@@ -456,13 +502,14 @@ const CartPage = () => {
 const ProductHotSale = ({ title, products }: ProductHotSaleProps) => {
     const [currentPage, setCurrentPage] = useState(0)
     const [currentIndex, setCurrentIndex] = useState(0)
-    const totalPages = Math.min(Math.floor(products.length - 1), 10)
+    products = products.slice(0, 19)
+    const totalPages = Math.min(Math.floor((products.length - 1) / 2), 10)
 
     const nextPage = () => {
         if (currentPage + 1 >= totalPages) {
             return
         }
-        setCurrentIndex(prev => prev + 1)
+        setCurrentIndex(prev => prev + 2)
         setCurrentPage(prev => prev + 1)
     }
 
@@ -472,14 +519,14 @@ const ProductHotSale = ({ title, products }: ProductHotSaleProps) => {
     }
 
     const prevPage = () => {
-        setCurrentIndex(prev => Math.max(prev - 1, 0))
+        setCurrentIndex(prev => Math.max(prev - 2, 0))
         setCurrentPage(prev => Math.max(prev - 1, 0))
     }
 
-    const currentProducts = products.slice(currentIndex, Math.min(currentIndex + 2, 8))
+    const currentProducts = products.slice(currentIndex, Math.min(currentIndex + 2, 20))
 
     return (
-        <div id='flash-sale' className='mt-6 rounded-xl overflow-hidden relative'>
+        <div id='flash-sale' className='rounded-[14px] overflow-hidden relative'>
             {/* Simplified enhanced background */}
             <div className='absolute inset-0 bg-gradient-to-br from-blue-700 via-blue-500 to-blue-400'>
                 {/* Simplified pattern - just using background dots */}
@@ -503,7 +550,7 @@ const ProductHotSale = ({ title, products }: ProductHotSaleProps) => {
             </div>
 
             {/* Content container */}
-            <div className='relative z-10 px-8 py-6 text-white'>
+            <div className='relative z-10 px-6 py-4 text-white'>
                 {/* Header with enhanced hot label */}
                 <div className='flex items-center mt-1 justify-center mb-6'>
                     <div className='relative'>
@@ -524,16 +571,16 @@ const ProductHotSale = ({ title, products }: ProductHotSaleProps) => {
                 </div>
 
                 {/* Product grid */}
-                <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-14 px-4'>
+                <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-8'>
                     {currentProducts.map((product, index) => (
-                        <ProductCard key={index} product={product} isHotSale={true} />
+                        <ProductCard key={index} product={product} isHotSale={true} source='cart_recommendation' />
                     ))}
                 </div>
 
                 {/* Navigation buttons */}
                 <button
                     onClick={prevPage}
-                    className='absolute left-0 top-1/2 -translate-y-1/2 bg-blue-200 bg-opacity-20 hover:bg-opacity-30 text-white pr-2 pl-1 py-2 rounded-r-lg shadow-lg backdrop-blur-sm transition-all border border-white border-opacity-30'
+                    className='absolute left-0 top-1/2 -translate-y-1/2 bg-blue-600 bg-opacity-20 hover:bg-opacity-40 text-white pr-2 pl-1 py-2 rounded-r-lg shadow-lg backdrop-blur-sm border border-white border-opacity-30'
                     aria-label='Previous page'
                 >
                     <ChevronLeft size={24} />
@@ -541,7 +588,7 @@ const ProductHotSale = ({ title, products }: ProductHotSaleProps) => {
 
                 <button
                     onClick={nextPage}
-                    className='absolute right-0 top-1/2 -translate-y-1/2 bg-blue-200 bg-opacity-20 hover:bg-opacity-30 text-white pr-1 pl-2 py-2 rounded-l-lg shadow-lg backdrop-blur-sm transition-all border border-white border-opacity-30'
+                    className='absolute right-0 top-1/2 -translate-y-1/2 bg-blue-600 bg-opacity-20 hover:bg-opacity-40 text-white pr-1 pl-2 py-2 rounded-l-lg shadow-lg backdrop-blur-sm border border-white border-opacity-30'
                     aria-label='Next page'
                 >
                     <ChevronRight size={24} />
@@ -549,12 +596,12 @@ const ProductHotSale = ({ title, products }: ProductHotSaleProps) => {
 
                 {/* Page indicators */}
                 {totalPages > 1 && (
-                    <div className='flex justify-center mt-8 space-x-2 pb-2'>
+                    <div className='flex justify-center mt-6 space-x-2 pb-2'>
                         {Array.from({ length: totalPages }).map((_, index) => (
                             <button
                                 key={index}
                                 onClick={() => setPage(index)}
-                                className={`w-2 h-2 rounded-full transition-all ${
+                                className={`w-2 h-2 rounded-full ${
                                     currentPage === index
                                         ? 'bg-white w-6'
                                         : 'bg-white bg-opacity-50 hover:bg-opacity-70'

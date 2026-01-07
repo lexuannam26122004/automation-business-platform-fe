@@ -40,23 +40,29 @@ export default function UserOrderContent() {
         status: undefined
     })
 
-    const { data: orderData, refetch } = useSearchOrderQuery(filter, {
+    const { data: orderData } = useSearchOrderQuery(filter, {
         refetchOnMountOrArgChange: true
     })
 
     useEffect(() => {
-        refetch()
-    }, [filter])
+        if (orderData?.data?.items) {
+            const newOrders = orderData.data.items
 
-    useEffect(() => {
-        if (orderData?.data?.records) {
-            const newOrders = orderData.data.records
-            setOrders(prev => (filter.pageNumber === 1 ? newOrders : [...prev, ...newOrders]))
+            if (filter.pageNumber === 1) {
+                // Page đầu tiên: replace toàn bộ
+                setOrders(newOrders)
+                setShowEmptyState(newOrders.length === 0)
+            } else {
+                // Page tiếp theo: append vào cuối
+                setOrders(prev => [...prev, ...newOrders])
+                // Không set showEmptyState = true khi load thêm
+            }
+
+            // Kiểm tra còn dữ liệu để load tiếp không
             setHasMore(newOrders.length >= 10)
-            setShowEmptyState(newOrders.length === 0)
         }
         setIsLoading(false)
-    }, [orderData])
+    }, [orderData, filter.pageNumber])
 
     const getStatusDetails = (status: string) => {
         const statusMap = {
@@ -185,43 +191,47 @@ export default function UserOrderContent() {
                                 return (
                                     <div key={order.id} className='bg-white rounded-[12px] shadow overflow-hidden'>
                                         {/* Header */}
-                                        <div className='px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between bg-[rgba(59,130,246,0.08)]'>
+                                        <div className='px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between bg-gradient-to-r from-blue-50 via-indigo-50 to-blue-50 border-b border-blue-100'>
                                             <div className='flex items-center space-x-5'>
-                                                <div className='w-12 h-12 bg-blue-600 rounded-full flex items-center justify-center text-white'>
-                                                    <Package className='w-6 h-6' />
+                                                <div className='w-14 h-14 bg-gradient-to-br from-blue-400 to-blue-600 rounded-xl flex items-center justify-center text-white shadow-md'>
+                                                    <Package className='w-7 h-7' />
                                                 </div>
-                                                <div>
-                                                    <div className='flex items-center'>
-                                                        <h3 className='text-[18px] font-bold text-gray-800'>
+                                                <div className='flex items-start flex-wrap gap-3'>
+                                                    <div>
+                                                        <h3 className='text-lg font-bold text-gray-900'>
                                                             {t('COMMON.ORDER.ORDER')} #{order.orderCode}
                                                         </h3>
-                                                        <span
-                                                            className='ml-5 px-4 py-1.5 rounded-full text-[13px] font-semibold shadow-sm'
-                                                            style={{
-                                                                backgroundColor: statusDetails.bgColor,
-                                                                color: statusDetails.textColor
-                                                            }}
-                                                        >
-                                                            {statusDetails.label}
-                                                        </span>
-                                                    </div>
-                                                    <div className='mt-1.5 flex flex-wrap items-center text-base text-gray-500 gap-4'>
-                                                        <div className='flex items-center'>
-                                                            <Clock className='h-5 w-5 mr-2' />
-                                                            {formatTime(order.orderDate)} {formatDate(order.orderDate)}
-                                                        </div>
-                                                        {order.trackingCode && (
+
+                                                        <div className='mt-2.5 flex flex-wrap items-center text-[14px] text-gray-500 gap-4'>
                                                             <div className='flex items-center'>
-                                                                <Truck className='h-5 w-5 mr-2' />
-                                                                {order.trackingCode}
+                                                                <Clock className='h-[18px] w-[18px] mr-2' />
+                                                                {formatTime(order.orderDate)}{' '}
+                                                                {formatDate(order.orderDate)}
                                                             </div>
-                                                        )}
+                                                            {order.trackingCode && (
+                                                                <div className='flex items-center'>
+                                                                    <Truck className='h-5 w-5 mr-2' />
+                                                                    {order.trackingCode}
+                                                                </div>
+                                                            )}
+                                                        </div>
                                                     </div>
+                                                    <span
+                                                        className='px-4 py-2 rounded-full text-[13px] font-bold shadow-md tracking-wide ml-2'
+                                                        style={{
+                                                            backgroundColor: statusDetails.bgColor,
+                                                            color: statusDetails.textColor
+                                                        }}
+                                                    >
+                                                        {statusDetails.label}
+                                                    </span>
                                                 </div>
                                             </div>
-                                            <div className='mt-4 sm:mt-0 text-right'>
-                                                <p className='text-base font-medium'>{t('COMMON.USER.TOTAL_AMOUNT')}</p>
-                                                <p className='text-[18px] mt-1.5 font-bold text-[#3675ff]'>
+                                            <div className='mt-4 sm:mt-0 text-right bg-white rounded-lg px-4 py-3 shadow-sm border border-blue-100'>
+                                                <p className='text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1'>
+                                                    {t('COMMON.USER.TOTAL_AMOUNT')}
+                                                </p>
+                                                <p className='text-xl font-bold text-blue-600'>
                                                     {formatCurrency(order.totalAmount)}
                                                 </p>
                                             </div>
@@ -233,14 +243,14 @@ export default function UserOrderContent() {
                                                 {t('COMMON.USER.PRODUCT_DETAILS')}
                                             </p>
                                             <div className='space-y-5'>
-                                                {order.items?.map((item, index) => (
+                                                {order.orderItems?.map((item, index) => (
                                                     <div
                                                         key={index}
                                                         className='flex items-center gap-4 py-3 px-4 bg-gray-50 hover:bg-gray-100 rounded-[12px] justify-between'
                                                     >
                                                         <div className='flex items-center'>
                                                             <img
-                                                                src={item.image || '/placeholder.jpg'}
+                                                                src={item.imageUrl || '/placeholder.jpg'}
                                                                 alt={item.productName}
                                                                 className='w-[62px] h-[62px] rounded-[10px] border border-gray-200 object-cover'
                                                             />

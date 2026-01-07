@@ -65,7 +65,7 @@ export default function FavoriteFormModal({
 
     if (!isOpen) return null
 
-    const token = sessionStorage.getItem('auth_token')
+    const token = localStorage.getItem('accessToken')
 
     if (!token) {
         return (

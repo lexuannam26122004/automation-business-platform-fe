@@ -21,7 +21,7 @@ const LoginPage = () => {
     const dispatch = useDispatch()
 
     useEffect(() => {
-        sessionStorage.removeItem('auth_token')
+        localStorage.removeItem('accessToken')
         dispatch(clearUser())
         dispatch(clearCartCount())
     }, [])
@@ -47,12 +47,12 @@ const LoginPage = () => {
         setIsLoading(true)
 
         const loginData = {
-            email: formData.email,
-            password: formData.password
+            EmailOrUsername: formData.email,
+            Password: formData.password
         }
 
         try {
-            const response = await fetch(`${BASE_API_URL}/user/auth/login`, {
+            const response = await fetch(`${BASE_API_URL}/auth/login`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json-patch+json'
@@ -66,15 +66,15 @@ const LoginPage = () => {
                 throw new Error(data.detail || 'Đăng nhập thất bại')
             }
 
-            const token = data?.data?.auth_token
+            const token = data?.data?.accessToken
             if (!token) {
                 throw new Error('Token không tồn tại trong phản hồi')
             }
 
-            sessionStorage.setItem('auth_token', token)
+            localStorage.setItem('accessToken', token)
 
             // Gọi API getMe trực tiếp bằng fetch
-            const meResponse = await fetch(`${BASE_API_URL}/user/auth/me`, {
+            const meResponse = await fetch(`${BASE_API_URL}/auth/user-me`, {
                 method: 'GET',
                 headers: {
                     Authorization: `Bearer ${token}`

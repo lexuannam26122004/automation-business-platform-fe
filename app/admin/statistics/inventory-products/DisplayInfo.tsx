@@ -18,10 +18,10 @@ function Page({ responseData }: IProps) {
     const totalInventory = responseData?.data?.statsByDay?.totalInventory || 0
     const valueInventory = responseData?.data?.statsByDay?.valueInventory || 0
     const auditCount = responseData?.data?.statsByDay?.auditCount || 0
-    const totalProductsRate = responseData?.data?.rate.totalProducts
-    const totalInventoryRate = responseData?.data?.rate.totalInventory
-    const valueInventoryRate = responseData?.data?.rate.valueInventory
-    const auditCountRate = responseData?.data?.rate.auditCount
+    const totalProductsRate = responseData?.data?.rate?.totalProducts || 0
+    const totalInventoryRate = responseData?.data?.rate?.totalInventory || 0
+    const valueInventoryRate = responseData?.data?.rate?.valueInventory || 0
+    const auditCountRate = responseData?.data?.rate?.auditCount || 0
 
     return (
         <Box

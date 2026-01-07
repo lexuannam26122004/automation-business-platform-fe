@@ -7,7 +7,7 @@ import { IProductFilter, IProductSearch } from '@/models/Product'
 import EmptyItem from '@/components/EmptyItem'
 import EnhancedPagination from '@/components/EnhancedPagination'
 import { useTranslation } from 'react-i18next'
-import { useSearchProductQuery } from '@/services/UserProductService'
+import { useGetProductsByImageQuery, useSearchProductQuery } from '@/services/UserProductService'
 import Loading from '@/components/Loading'
 import { useSearchCategoryQuery } from '@/services/CategoryService'
 import { useSearchBrandQuery } from '@/services/BrandService'
@@ -15,10 +15,12 @@ import { useSearchFeatureQuery } from '@/services/FeatureService'
 import { IFeature } from '@/models/Feature'
 import { IBrand } from '@/models/Brand'
 import { ICategory } from '@/models/Category'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
+import ImageSearchPreview from './ImageSearchPreview'
 
 export default function AutomationShop() {
     const { t } = useTranslation('common')
+    const router = useRouter()
     const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
     const searchParams = useSearchParams()
     const keyword = searchParams.get('keyword') || ''
@@ -28,6 +30,132 @@ export default function AutomationShop() {
         pageNumber: 1,
         keyword: keyword
     })
+    const [imageSearchFile, setImageSearchFile] = useState<File | null>(null)
+    const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null)
+
+    // useEffect để đọc file từ sessionStorage khi URL thay đổi
+    useEffect(() => {
+        const isImageSearch = searchParams.get('search_by_image') === 'true'
+
+        if (isImageSearch) {
+            const base64 = sessionStorage.getItem('imageSearchFile')
+            const fileName = sessionStorage.getItem('imageSearchFileName')
+            const fileType = sessionStorage.getItem('imageSearchFileType')
+
+            if (base64 && fileName && fileType) {
+                // Convert base64 về File object
+                fetch(base64)
+                    .then(res => res.blob())
+                    .then(blob => {
+                        const file = new File([blob], fileName, { type: fileType })
+                        const previewUrl = URL.createObjectURL(file)
+
+                        setImageSearchFile(file)
+                        setImagePreviewUrl(previewUrl)
+
+                        // Reset filter về mặc định cho image search
+                        setFilterProductSearch({
+                            pageSize: 12,
+                            pageNumber: 1,
+                            keyword: '',
+                            categoryId: undefined,
+                            brands: undefined,
+                            priceRange: undefined,
+                            stockStatus: undefined,
+                            featureIds: undefined,
+                            sortBy: undefined
+                        })
+
+                        // Xóa sessionStorage sau khi đã dùng
+                        sessionStorage.removeItem('imageSearchFile')
+                        sessionStorage.removeItem('imageSearchFileName')
+                        sessionStorage.removeItem('imageSearchFileType')
+                    })
+            }
+        }
+    }, [searchParams])
+
+    useEffect(() => {
+        const handleImageSearch = (event: Event) => {
+            const e = event as CustomEvent<{ file: File }>
+            const file = e.detail?.file
+            if (!file) return
+
+            // cleanup preview cũ nếu có
+            setImagePreviewUrl(prev => {
+                if (prev) URL.revokeObjectURL(prev)
+                return prev
+            })
+
+            const previewUrl = URL.createObjectURL(file)
+
+            setImageSearchFile(file)
+            setImagePreviewUrl(previewUrl)
+
+            setFilterProductSearch(prev => ({
+                ...prev,
+                pageNumber: 1,
+                keyword: ''
+            }))
+        }
+
+        window.addEventListener('trigger-image-search', handleImageSearch)
+
+        return () => {
+            window.removeEventListener('trigger-image-search', handleImageSearch)
+        }
+    }, [])
+
+    // Query tìm bằng ảnh - CẦN TRUYỀN FILE THAY VÌ URL
+    const {
+        data: imageSearchResult,
+        isFetching: isSearchingByImage,
+        isSuccess: isImageSearchSuccess
+    } = useGetProductsByImageQuery(
+        imageSearchFile
+            ? { file: imageSearchFile, searchKey: imageSearchFile.name }
+            : { file: new File([], ''), searchKey: '' },
+        {
+            skip: !imageSearchFile // Chỉ query khi có file
+        }
+    )
+
+    const handleClearImageSearch = () => {
+        if (imagePreviewUrl) {
+            URL.revokeObjectURL(imagePreviewUrl)
+        }
+
+        // Xóa sessionStorage
+        sessionStorage.removeItem('imageSearchFile')
+        sessionStorage.removeItem('imageSearchFileName')
+        sessionStorage.removeItem('imageSearchFileType')
+
+        // Xóa query param khỏi URL
+        const params = new URLSearchParams(window.location.search)
+        params.delete('img_preview')
+        params.delete('search_by_image')
+
+        // Clear state
+        setImageSearchFile(null)
+        setImagePreviewUrl(null)
+
+        // Reset filter về mặc định (giữ lại keyword nếu có)
+        setFilterProductSearch({
+            pageSize: 12,
+            pageNumber: 1,
+            keyword: keyword || '',
+            categoryId: undefined,
+            brands: undefined,
+            priceRange: undefined,
+            stockStatus: undefined,
+            featureIds: undefined,
+            sortBy: undefined
+        })
+
+        router.replace(params.toString() ? `/user/products?${params.toString()}` : `/user/products`)
+
+        window.dispatchEvent(new CustomEvent('clear-image-search'))
+    }
 
     useEffect(() => {
         setFilterProductSearch(prev => ({
@@ -36,16 +164,22 @@ export default function AutomationShop() {
         }))
     }, [keyword])
 
+    // 🔥 XÁC ĐỊNH CHẾ ĐỘ SEARCH
+    const isSearchingByImageMode = !!imageSearchFile
+
+    // 🔥 CHỈ GỌI 1 TRONG 2 API - ƯU TIÊN IMAGE SEARCH
     const {
         data: dataResponseAll,
         isLoading: isLoadingResponseAll,
-        isFetching,
-        refetch
-    } = useSearchProductQuery(filterProductSearch)
+        isFetching
+    } = useSearchProductQuery(filterProductSearch, {
+        skip: isSearchingByImageMode // Skip nếu đang search bằng ảnh
+    })
 
     const { data: categoryResponse, isLoading: isLoadingCategory } = useSearchCategoryQuery({
         pageSize: 50,
-        pageNumber: 1
+        pageNumber: 1,
+        level: 2
     })
 
     const { data: brandResponse, isLoading: isLoadingBrand } = useSearchBrandQuery({
@@ -58,16 +192,24 @@ export default function AutomationShop() {
         pageNumber: 1
     })
 
-    const totalRecords = dataResponseAll?.data.totalRecords || 0
+    const categories = Array.isArray(categoryResponse?.data.items) ? (categoryResponse?.data.items as ICategory[]) : []
+    const brands = Array.isArray(brandResponse?.data.items) ? (brandResponse?.data.items as IBrand[]) : []
+    const features = Array.isArray(featuresResponse?.data.items) ? (featuresResponse?.data.items as IFeature[]) : []
 
-    const categories = Array.isArray(categoryResponse?.data.records)
-        ? (categoryResponse?.data.records as ICategory[])
+    // 🔥 LẤY DATA TỪ API TƯƠNG ỨNG
+    const products = isSearchingByImageMode
+        ? imageSearchResult?.data?.items
+            ? (imageSearchResult.data.items as IProductSearch[])
+            : []
+        : dataResponseAll?.data?.items
+        ? (dataResponseAll.data.items as IProductSearch[])
         : []
-    const brands = Array.isArray(brandResponse?.data.records) ? (brandResponse?.data.records as IBrand[]) : []
-    const features = Array.isArray(featuresResponse?.data.records) ? (featuresResponse?.data.records as IFeature[]) : []
-    const products = Array.isArray(dataResponseAll?.data.records)
-        ? (dataResponseAll?.data.records as IProductSearch[])
-        : []
+
+    const totalRecords = isSearchingByImageMode
+        ? imageSearchResult?.data?.totalItems || 0
+        : dataResponseAll?.data?.totalRecords || 0
+
+    const isLoading = isSearchingByImageMode ? isSearchingByImage : isLoadingResponseAll || isFetching
 
     const DROPDOWN_OPTIONS = {
         sort: [
@@ -78,14 +220,14 @@ export default function AutomationShop() {
         ],
         availability: [
             { value: 'all', label: 'Tất cả sản phẩm' },
-            { value: 'in-stock', label: 'Còn hàng' },
-            { value: 'out-of-stock', label: 'Hết hàng' },
+            { value: 'in_stock', label: 'Còn hàng' },
+            { value: 'out_of_stock', label: 'Hết hàng' },
             { value: 'pre-order', label: 'Đặt trước' }
         ],
         techFeatures: features
             ? features.map(feature => ({
                   value: feature.id,
-                  label: feature.featureName
+                  label: feature.name
               }))
             : []
     }
@@ -98,16 +240,15 @@ export default function AutomationShop() {
         { value: 'above_50m', label: t('COMMON.USER.PRICE_ABOVE_50M') }
     ]
 
-    useEffect(() => {
-        refetch()
-    }, [filterProductSearch])
-
-    const handleBrandChange = (value: string) => {
+    const handleBrandChange = (value: number) => {
+        if (imageSearchFile) {
+            handleClearImageSearch()
+        }
         if (filterProductSearch.brands && filterProductSearch.brands.includes(value)) {
             setFilterProductSearch({
                 ...filterProductSearch,
                 pageNumber: 1,
-                brands: filterProductSearch.brands.filter(brand => brand !== value)
+                brands: filterProductSearch.brands.filter(brandId => brandId !== value)
             })
         } else if (filterProductSearch.brands) {
             setFilterProductSearch({
@@ -132,10 +273,13 @@ export default function AutomationShop() {
     }
 
     const handleResetFilters = () => {
+        if (imageSearchFile) {
+            handleClearImageSearch()
+        }
         setFilterProductSearch({
             ...filterProductSearch,
             pageNumber: 1,
-            categoryIds: undefined,
+            categoryId: undefined,
             brands: undefined,
             priceRange: '',
             stockStatus: '',
@@ -157,7 +301,7 @@ export default function AutomationShop() {
             <div>
                 <h2 className='text-xl font-bold text-gray-800 mb-6'>Tất cả sản phẩm</h2>
 
-                <div className='flex flex-col lg:flex-row gap-6'>
+                <div className='flex flex-col lg:flex-row gap-4'>
                     {/* Mobile filter button */}
                     <div className='lg:hidden mb-4'>
                         <button
@@ -170,7 +314,7 @@ export default function AutomationShop() {
                     </div>
 
                     {/* Filters sidebar */}
-                    <div className={`lg:w-[calc(25%_-_18px)] ${mobileFiltersOpen ? 'block' : 'hidden'} lg:block`}>
+                    <div className={`lg:w-[calc(25%_-_12px)] ${mobileFiltersOpen ? 'block' : 'hidden'} lg:block`}>
                         <div className='bg-white rounded-[15px] shadow-lg p-6 border border-blue-100'>
                             {/* Header with gradient */}
                             <div className='flex items-center h-[65px] -m-6 mb-6 border-b border-blue-100 pl-6 rounded-t-[14px]'>
@@ -188,31 +332,34 @@ export default function AutomationShop() {
                                     {categories &&
                                         categories.length > 0 &&
                                         categories.map(cat => {
-                                            const isSelected =
-                                                filterProductSearch.categoryIds &&
-                                                filterProductSearch.categoryIds.includes(cat.id)
+                                            const isSelected = filterProductSearch.categoryId === cat.id
 
                                             return (
                                                 <li key={cat.id}>
                                                     <button
-                                                        className={`w-full text-left py-2 px-3 rounded-lg transition-all duration-200 flex items-center ${
+                                                        className={`w-full text-left py-2 px-3 rounded-lg flex items-center ${
                                                             isSelected
                                                                 ? 'bg-blue-500 hover:bg-blue-600 text-white font-medium shadow-md'
                                                                 : 'hover:bg-blue-50 text-gray-700'
                                                         }`}
-                                                        onClick={() =>
-                                                            setFilterProductSearch({
-                                                                ...filterProductSearch,
-                                                                pageNumber: 1,
-                                                                categoryIds: isSelected
-                                                                    ? filterProductSearch.categoryIds.filter(
-                                                                          id => id !== cat.id
-                                                                      )
-                                                                    : filterProductSearch.categoryIds
-                                                                    ? [...filterProductSearch.categoryIds, cat.id]
-                                                                    : [cat.id]
-                                                            })
-                                                        }
+                                                        onClick={() => {
+                                                            if (imageSearchFile) {
+                                                                handleClearImageSearch()
+                                                            }
+                                                            if (isSelected) {
+                                                                setFilterProductSearch({
+                                                                    ...filterProductSearch,
+                                                                    pageNumber: 1,
+                                                                    categoryId: undefined
+                                                                })
+                                                            } else {
+                                                                setFilterProductSearch({
+                                                                    ...filterProductSearch,
+                                                                    pageNumber: 1,
+                                                                    categoryId: cat.id
+                                                                })
+                                                            }
+                                                        }}
                                                     >
                                                         {isSelected && (
                                                             <svg
@@ -230,7 +377,7 @@ export default function AutomationShop() {
                                                                 />
                                                             </svg>
                                                         )}
-                                                        {cat.categoryName}
+                                                        {cat.name}
                                                     </button>
                                                 </li>
                                             )
@@ -250,18 +397,29 @@ export default function AutomationShop() {
                                         priceRange.map((range, index) => (
                                             <li key={index}>
                                                 <button
-                                                    className={`w-full text-left py-2 px-3 rounded-lg transition-all duration-200 flex items-center ${
+                                                    className={`w-full text-left py-2 px-3 rounded-lg flex items-center ${
                                                         range.value === filterProductSearch.priceRange
                                                             ? 'bg-blue-500 hover:bg-blue-600 text-white font-medium shadow-md'
                                                             : 'hover:bg-blue-50 text-gray-700'
                                                     }`}
-                                                    onClick={() =>
-                                                        setFilterProductSearch({
-                                                            ...filterProductSearch,
-                                                            pageNumber: 1,
-                                                            priceRange: range.value
-                                                        })
-                                                    }
+                                                    onClick={() => {
+                                                        if (imageSearchFile) {
+                                                            handleClearImageSearch()
+                                                        }
+                                                        if (range.value === filterProductSearch.priceRange) {
+                                                            setFilterProductSearch({
+                                                                ...filterProductSearch,
+                                                                pageNumber: 1,
+                                                                priceRange: undefined
+                                                            })
+                                                        } else {
+                                                            setFilterProductSearch({
+                                                                ...filterProductSearch,
+                                                                pageNumber: 1,
+                                                                priceRange: range.value
+                                                            })
+                                                        }
+                                                    }}
                                                 >
                                                     {range.value === filterProductSearch.priceRange && (
                                                         <svg
@@ -287,7 +445,7 @@ export default function AutomationShop() {
                             </div>
 
                             {/* Brand filter */}
-                            <div className='mb-6'>
+                            <div>
                                 <div className='flex items-center mb-4'>
                                     <div className='w-1 h-6 bg-blue-500 rounded-full mr-2'></div>
                                     <h3 className='font-bold text-gray-800'>Thương hiệu</h3>
@@ -297,9 +455,9 @@ export default function AutomationShop() {
                                         brands.map(brand => (
                                             <label
                                                 key={brand.id}
-                                                className={`w-full text-left py-2 px-3 cursor-pointer hover:bg-blue-50 rounded-lg transition-all duration-200 flex items-center ${
+                                                className={`w-full text-left py-2 px-3 cursor-pointer hover:bg-blue-50 rounded-lg flex items-center ${
                                                     filterProductSearch.brands &&
-                                                    filterProductSearch.brands.includes(brand.brandName)
+                                                    filterProductSearch.brands.includes(brand.id)
                                                         ? 'bg-blue-100'
                                                         : ''
                                                 }`}
@@ -307,29 +465,26 @@ export default function AutomationShop() {
                                                 <input
                                                     type='checkbox'
                                                     className='w-[17px] h-[17px] rounded text-blue-600 accent-[#3675ff] focus:ring-blue-400 border-gray-300'
-                                                    checked={!!filterProductSearch.brands?.includes(brand.brandName)}
-                                                    onChange={() => handleBrandChange(brand.brandName)}
+                                                    checked={!!filterProductSearch.brands?.includes(brand.id)}
+                                                    onChange={() => {
+                                                        if (imageSearchFile) {
+                                                            handleClearImageSearch()
+                                                        }
+                                                        handleBrandChange(brand.id)
+                                                    }}
                                                 />
-                                                <span className='ml-3 text-gray-700'>{brand.brandName}</span>
+                                                <span className='ml-3 text-gray-700'>{brand.name}</span>
                                             </label>
                                         ))}
                                 </div>
                             </div>
-
-                            {/* Clear filters button with gradient hover */}
-                            <button
-                                className='w-full bg-blue-500 text-white py-3 px-6 rounded-lg font-medium transition-all duration-300 hover:bg-gradient-to-r hover:from-blue-600 hover:to-blue-400 shadow-md hover:shadow-lg transform'
-                                onClick={handleResetFilters}
-                            >
-                                Xóa tất cả bộ lọc
-                            </button>
                         </div>
                     </div>
 
                     {/* Product list */}
                     <div className='flex-1'>
                         {/* Sorting and view options */}
-                        <div className='mb-6 bg-white rounded-[15px] shadow-[0_4px_16px_rgba(0,0,0,0.1)] border border-blue-100'>
+                        <div className='mb-4 bg-white rounded-[15px] shadow-[0_4px_16px_rgba(0,0,0,0.1)] border border-blue-100'>
                             <div
                                 className={`h-[65px] rounded-t-[14px] pl-6 flex justify-between items-center ${
                                     isFilterOpen ? 'border-b border-blue-100' : 'border-none -mb-[0.5px] -mt-[0.5px]'
@@ -342,7 +497,7 @@ export default function AutomationShop() {
 
                                 <button
                                     onClick={toggleFilter}
-                                    className={`flex items-center px-4 py-2 mr-6 rounded-lg transition-all duration-200 ${
+                                    className={`flex items-center px-4 py-2 mr-6 rounded-lg ${
                                         isFilterOpen
                                             ? 'bg-blue-50 text-blue-600 hover:bg-blue-100'
                                             : 'bg-gray-50 text-gray-600 hover:bg-gray-100'
@@ -367,6 +522,9 @@ export default function AutomationShop() {
                                             label='Tính năng nổi bật:'
                                             selectedValues={filterProductSearch.featureIds || []}
                                             onChange={value => {
+                                                if (imageSearchFile) {
+                                                    handleClearImageSearch()
+                                                }
                                                 setFilterProductSearch({
                                                     ...filterProductSearch,
                                                     pageNumber: 1,
@@ -385,26 +543,32 @@ export default function AutomationShop() {
                                         <EnhancedSelect
                                             label='Sắp xếp theo:'
                                             value={filterProductSearch.sortBy || ''}
-                                            onChange={value =>
+                                            onChange={value => {
+                                                if (imageSearchFile) {
+                                                    handleClearImageSearch()
+                                                }
                                                 setFilterProductSearch({
                                                     ...filterProductSearch,
                                                     pageNumber: 1,
                                                     sortBy: String(value)
                                                 })
-                                            }
+                                            }}
                                             options={DROPDOWN_OPTIONS.sort}
                                         />
 
                                         <EnhancedSelect
                                             label='Tình trạng hàng:'
                                             value={filterProductSearch.stockStatus || ''}
-                                            onChange={value =>
+                                            onChange={value => {
+                                                if (imageSearchFile) {
+                                                    handleClearImageSearch()
+                                                }
                                                 setFilterProductSearch({
                                                     ...filterProductSearch,
                                                     pageNumber: 1,
                                                     stockStatus: String(value)
                                                 })
-                                            }
+                                            }}
                                             options={DROPDOWN_OPTIONS.availability}
                                         />
                                     </div>
@@ -431,7 +595,7 @@ export default function AutomationShop() {
 
                                         <button
                                             onClick={handleResetFilters}
-                                            className='text-blue-600 hover:text-blue-700 text-sm font-medium flex items-center transition-colors'
+                                            className='text-blue-600 hover:text-blue-700 text-sm font-medium flex items-center'
                                         >
                                             <svg
                                                 xmlns='http://www.w3.org/2000/svg'
@@ -453,6 +617,13 @@ export default function AutomationShop() {
                                 </div>
                             }
                         </div>
+
+                        {/* Show ảnh tìm kiếm ở đây */}
+                        <ImageSearchPreview
+                            imageUrl={imagePreviewUrl}
+                            isLoading={false}
+                            onClear={() => handleClearImageSearch()}
+                        />
 
                         {/* Product grid/list */}
                         {isFetching ? (
@@ -479,9 +650,21 @@ export default function AutomationShop() {
                                 </div>
                             </div>
                         ) : products.length > 0 ? (
-                            <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6'>
+                            <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'>
                                 {products.map((product, index) => (
-                                    <ProductCard product={product} key={index} />
+                                    <ProductCard
+                                        product={product}
+                                        key={index}
+                                        source={
+                                            imageSearchFile
+                                                ? 'image_search'
+                                                : keyword
+                                                ? 'search'
+                                                : filterProductSearch.categoryId
+                                                ? 'category'
+                                                : 'browse'
+                                        }
+                                    />
                                 ))}
                             </div>
                         ) : (
@@ -566,7 +749,7 @@ export const EnhancedSelect = ({ label, value, onChange, options }: EnhancedSele
             <div className='relative' ref={dropdownRef}>
                 <div
                     onClick={toggleDropdown}
-                    className={`w-full bg-white border rounded-lg py-2.5 px-4 flex justify-between items-center cursor-pointer transition-all ${
+                    className={`w-full bg-white border rounded-lg py-2.5 px-4 flex justify-between items-center cursor-pointer ${
                         isOpen ? 'border-blue-500 shadow-md' : 'border-blue-100 hover:bg-blue-50'
                     }`}
                 >
@@ -590,7 +773,7 @@ export const EnhancedSelect = ({ label, value, onChange, options }: EnhancedSele
                             <div
                                 key={option.value}
                                 onClick={() => handleChange(option.value)}
-                                className={`px-4 py-2.5 rounded-md flex items-center cursor-pointer transition-colors hover:bg-blue-50 ${
+                                className={`px-4 py-2.5 rounded-md flex items-center cursor-pointer hover:bg-blue-50 ${
                                     value === option.value ? 'bg-blue-100/60 text-blue-600' : 'text-gray-700'
                                 }`}
                             >
@@ -629,7 +812,7 @@ export const TechFeaturesSelect = ({ label, selectedValues = [], onChange, optio
             <div className='relative' ref={dropdownRef}>
                 <button
                     onClick={toggleDropdown}
-                    className={`w-full bg-white border rounded-lg py-2.5 px-4 text-left text-gray-700 flex items-center justify-between transition-all hover:bg-blue-50 ${
+                    className={`w-full bg-white border rounded-lg py-2.5 px-4 text-left text-gray-700 flex items-center justify-between hover:bg-blue-50 ${
                         isOpen ? 'border-blue-500 shadow-md' : 'border-blue-100'
                     }`}
                 >
@@ -654,7 +837,7 @@ export const TechFeaturesSelect = ({ label, selectedValues = [], onChange, optio
                             {options.map(option => (
                                 <label
                                     key={option.value}
-                                    className='flex items-center px-4 py-2.5 hover:bg-blue-50 rounded-md cursor-pointer transition-all'
+                                    className='flex items-center px-4 py-2.5 hover:bg-blue-50 rounded-md cursor-pointer'
                                 >
                                     <input
                                         type='checkbox'

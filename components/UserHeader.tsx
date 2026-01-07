@@ -41,7 +41,7 @@ const UserHeader = () => {
         ? (categoriesResponse?.data.records as ICategory[])
         : []
     const { data: productNameResponse } = useGetProductNameQuery()
-    const productNames = productNameResponse?.data?.records || []
+    const productNames = productNameResponse?.data || []
 
     const toggleMenu = () => {
         setIsOpen(!isOpen)
@@ -239,11 +239,11 @@ const UserHeader = () => {
                                     <div className='p-1'>
                                         {categories.map((category, index) => (
                                             <Link
-                                                href={`/user/products?category=${category.categoryName}`}
+                                                href={`/user/products?category=${category.name}`}
                                                 key={index}
                                                 className='flex px-4 py-3 text-gray-700 hover:bg-blue-50 hover:text-blue-600 rounded-md transition-colors'
                                             >
-                                                {category.categoryName}
+                                                {category.name}
                                             </Link>
                                         ))}
                                     </div>
@@ -358,11 +358,11 @@ const UserHeader = () => {
                                                     {categories.map((category, index) => (
                                                         <Link
                                                             key={index}
-                                                            href={`/user/products?category=${category.categoryName}`}
+                                                            href={`/user/products?category=${category.name}`}
                                                             className='block py-2 px-3 text-gray-700 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors'
                                                             onClick={() => setIsOpen(false)}
                                                         >
-                                                            {category.categoryName}
+                                                            {category.name}
                                                         </Link>
                                                     ))}
                                                 </motion.div>

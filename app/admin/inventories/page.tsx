@@ -47,9 +47,9 @@ function Page() {
 
     const { data: dataResponse, isLoading, isFetching, refetch } = useSearchInventoryQuery(filter)
 
-    const inventoryData = (dataResponse?.data?.records as IInventory[]) || []
+    const inventoryData = (dataResponse?.data?.items as IInventory[]) || []
 
-    const totalRecords = (dataResponse?.data?.totalRecords as number) || 0
+    const totalRecords = (dataResponse?.data?.totalItems as number) || 0
 
     const handleChangePage = (event: React.ChangeEvent<unknown>, newPage: number) => {
         setPage(newPage)

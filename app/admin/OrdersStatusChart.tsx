@@ -14,7 +14,10 @@ const OrdersStatusChart = ({ responseData }: IOrdersStatusChartProps) => {
     const { t } = useTranslation('common')
     const { theme } = useTheme()
 
-    const status = responseData.data
+    const status = responseData?.data || {
+        byStatus: { success: 0, returned: 0, cancelled: 0 },
+        percentage: { success: 0, returned: 0, cancelled: 0 }
+    }
 
     const option = {
         title: {
@@ -50,10 +53,10 @@ const OrdersStatusChart = ({ responseData }: IOrdersStatusChartProps) => {
             formatter: (name: string) => {
                 const percent =
                     t('COMMON.HOME.SUCCESSFUL_ORDERS') === name
-                        ? status.percentage.success?.toFixed(2)
+                        ? status?.percentage?.success?.toFixed(2) || '0'
                         : name === t('COMMON.HOME.CANCELLED_ORDERS')
-                        ? status.percentage.cancelled?.toFixed(2)
-                        : status.percentage.returned?.toFixed(2)
+                        ? status?.percentage?.cancelled?.toFixed(2) || '0'
+                        : status?.percentage?.returned?.toFixed(2) || '0'
                 return `${name}  (${percent}%)`
             },
             selectedMode: false
@@ -66,21 +69,21 @@ const OrdersStatusChart = ({ responseData }: IOrdersStatusChartProps) => {
                 center: ['50%', '40%'],
                 data: [
                     {
-                        value: status.byStatus.success,
+                        value: status?.byStatus?.success || 0,
                         name: t('COMMON.HOME.SUCCESSFUL_ORDERS'),
                         itemStyle: {
                             color: '#3675ff'
                         }
                     },
                     {
-                        value: status.byStatus.returned,
+                        value: status?.byStatus?.returned || 0,
                         name: t('COMMON.HOME.RETURNED_ORDERS'),
                         itemStyle: {
                             color: '#ffab00'
                         }
                     },
                     {
-                        value: status.byStatus.cancelled,
+                        value: status?.byStatus?.cancelled || 0,
                         name: t('COMMON.HOME.CANCELLED_ORDERS'),
                         itemStyle: {
                             color: '#c23531'

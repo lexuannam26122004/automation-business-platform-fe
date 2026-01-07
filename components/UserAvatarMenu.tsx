@@ -4,7 +4,7 @@ import { ChevronDown, FileSearch } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useSelector } from 'react-redux'
 import { userSelector } from '@/redux/slices/userSlice'
-import { User, ShoppingBag, FolderOpen, LogOut } from 'lucide-react'
+import { User, ShoppingBag, FolderOpen, LogOut, Shield } from 'lucide-react'
 
 const UserAvatarMenu = () => {
     const router = useRouter()
@@ -13,7 +13,7 @@ const UserAvatarMenu = () => {
 
     const user = useSelector(userSelector)
 
-    const avatarPath = user.userInfo.avatar || '/images/account.png'
+    const avatarPath = user.userInfo.avatarUrl || '/images/account.png'
     const fullName = user.userInfo.fullName
 
     const toggleDropdown = () => {
@@ -58,6 +58,11 @@ const UserAvatarMenu = () => {
         router.push('/user/orders')
     }
 
+    const handleWarranties = () => {
+        setIsOpen(false)
+        router.push('/user/warranties')
+    }
+
     const handleProjects = () => {
         setIsOpen(false)
         router.push('/user/projects')
@@ -91,6 +96,13 @@ const UserAvatarMenu = () => {
             label: 'Đơn hàng',
             icon: <ShoppingBag className='w-5 h-5' />,
             onClick: handleOrders,
+            isDivider: false
+        },
+        {
+            id: 'warranties',
+            label: 'Bảo hành',
+            icon: <Shield className='w-5 h-5' />,
+            onClick: handleWarranties,
             isDivider: false
         },
         {

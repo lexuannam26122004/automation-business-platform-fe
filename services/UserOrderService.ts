@@ -67,6 +67,7 @@ export const UserOrderApis = createApi({
 
 export const {
     useSearchOrderQuery,
+    useLazySearchOrderQuery,
     useCreateOrderMutation,
     useDeleteOrderMutation,
     useSearchByOrderCodeQuery,

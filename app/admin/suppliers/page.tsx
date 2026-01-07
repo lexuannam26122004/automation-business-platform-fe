@@ -46,9 +46,9 @@ function Page() {
 
     const { data: countResponse, isLoading: countLoading, refetch: countRefetch } = useGetCountPartnerQuery()
 
-    const supplierData = dataResponse?.data?.records as ISupplier[]
+    const supplierData = dataResponse?.data?.items as ISupplier[]
 
-    const totalRecords = (dataResponse?.data?.totalRecords as number) || 0
+    const totalRecords = (dataResponse?.data?.totalItems as number) || 0
 
     const countPartner = countResponse?.data.countPartner || 0
     const countNotPartner = countResponse?.data.countNotPartner || 0

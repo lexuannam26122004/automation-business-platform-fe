@@ -54,7 +54,7 @@ function Page() {
         sortBy: 'Name',
         isDescending: false
     })
-    const roleData = roleResponse?.data.records || []
+    const roleData = roleResponse?.data.items || []
 
     const handleClickBox = () => {
         if (!fileInputRef?.current) {

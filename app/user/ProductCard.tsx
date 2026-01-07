@@ -10,48 +10,22 @@ import { useDispatch, useSelector } from 'react-redux'
 import { addProductId, productCompareSelector, setProductIds } from '@/redux/slices/productCompareSlice'
 import { useToast } from '@/hooks/useToast'
 import { isArray } from 'lodash'
+import { useTrackClickMutation } from '@/services/RecommendationService'
+import { userSelector } from '@/redux/slices/userSlice'
 
 interface IProductCardProps {
     product: IProductSearch
     isHotSale?: boolean
+    source?: string // 'search', 'recommendation', 'category', 'home', etc.
 }
 
-const ProductCard = ({ product, isHotSale = false }: IProductCardProps) => {
+const ProductCard = ({ product, isHotSale = false, source = 'unknown' }: IProductCardProps) => {
     const router = useRouter()
-
-    // const buttons = [
-    //     {
-    //         id: 'wishlist',
-    //         tooltip: t('COMMON.USER.FAVORITE'),
-    //         icon: Heart,
-    //         onClick: (e: React.MouseEvent<HTMLButtonElement>) => {
-    //             e.stopPropagation()
-    //             setIsWishlisted(!isWishlisted)
-    //         },
-    //         className: isWishlisted
-    //             ? 'bg-pink-600 text-white shadow-md'
-    //             : 'bg-white/90 text-gray-500 hover:bg-pink-100 hover:text-pink-600 hover:shadow-md',
-    //         iconClassName: isWishlisted ? 'fill-current' : ''
-    //     },
-    //     {
-    //         id: 'add-to-cart',
-    //         tooltip: t('COMMON.USER.ADD_TO_CART'),
-    //         icon: ShoppingBag,
-
-    //         onClick: (e: React.MouseEvent<HTMLButtonElement>) => {
-    //             e.stopPropagation()
-    //         },
-    //         className: 'bg-white/90 text-gray-500 hover:bg-blue-100 hover:text-blue-600 hover:shadow-md'
-    //     },
-    //     {
-    //         id: 'shop-now',
-    //         tooltip: t('COMMON.USER.SHOP_NOW'),
-    //         icon: ShoppingCart,
-
-    //         onClick: (e: React.MouseEvent<HTMLButtonElement>) => e.stopPropagation(),
-    //         className: 'bg-white/90 text-gray-500 hover:bg-emerald-100 hover:text-emerald-600 hover:shadow-md'
-    //     }
-    // ]
+    const dispatch = useDispatch()
+    const compareIds = useSelector(productCompareSelector) || []
+    const userInfo = useSelector(userSelector)?.userInfo
+    const toast = useToast()
+    const [trackClick] = useTrackClickMutation()
 
     const renderStars = (rating: number) => {
         const fullStars = Math.floor(rating)
@@ -66,10 +40,6 @@ const ProductCard = ({ product, isHotSale = false }: IProductCardProps) => {
             </div>
         )
     }
-
-    const dispatch = useDispatch()
-    const compareIds = useSelector(productCompareSelector) || []
-    const toast = useToast()
 
     const handleCompare = (e: React.MouseEvent<HTMLButtonElement>) => {
         e.stopPropagation()
@@ -98,6 +68,16 @@ const ProductCard = ({ product, isHotSale = false }: IProductCardProps) => {
 
     const buttonClick = (e: React.MouseEvent<HTMLDivElement>) => {
         e.stopPropagation()
+
+        // Track click event
+        if (userInfo?.id) {
+            trackClick({
+                userId: String(userInfo.id),
+                productId: product.id,
+                source: source
+            }).catch(err => console.error('Failed to track click:', err))
+        }
+
         router.push(`/user/products/${product.id}`)
     }
 
@@ -107,13 +87,13 @@ const ProductCard = ({ product, isHotSale = false }: IProductCardProps) => {
             onClick={buttonClick}
             className={`group relative ${
                 isHotSale ? 'rounded-[18px] rounded-b-[18px]' : 'rounded-[15px] rounded-b-[18px]'
-            } overflow-hidden w-full shadow-[0_4px_16px_rgba(0,0,0,0.1)] bg-white hover:shadow-2xl transition-all duration-500 transform hover:-translate-y-2 cursor-pointer`}
+            } overflow-hidden w-full shadow-[0_4px_16px_rgba(0,0,0,0.1)] bg-white hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-2 cursor-pointer`}
         >
             {/* Gradient Border Effect */}
             <div
                 className={`absolute inset-0 bg-gradient-to-r ${
                     isHotSale ? 'from-orange-500 via-red-500 to-yellow-400' : 'from-blue-500 via-cyan-500 to-teal-500'
-                } opacity-0 group-hover:opacity-100 transition-opacity duration-500 p-0.5 rounded-[17.5px]`}
+                } opacity-0 group-hover:opacity-100 transition-opacity duration-300 p-0.5 rounded-[17.5px]`}
             >
                 <div className='w-full h-full bg-white rounded-2xl'></div>
             </div>
@@ -141,7 +121,7 @@ const ProductCard = ({ product, isHotSale = false }: IProductCardProps) => {
                         <img
                             src={product.image}
                             alt={product.productName}
-                            className='w-full h-full object-cover rounded-lg transition-all duration-500 transform group-hover:scale-110'
+                            className='w-full h-full object-cover rounded-lg transition-all duration-300 transform group-hover:scale-110'
                         />
                     </div>
 
@@ -195,9 +175,9 @@ const ProductCard = ({ product, isHotSale = false }: IProductCardProps) => {
                     </div>
                 </div>
 
-                <div className='flex-1 flex flex-col justify-between'>
+                <div className='flex-1 flex flex-col'>
                     {/* Category */}
-                    <div className='space-y-2.5'>
+                    <div className='space-y-2.5 flex flex-col flex-1'>
                         <div className='flex items-center justify-between'>
                             <span className='text-xs font-medium text-blue-600 bg-blue-50 px-3 py-1.5 rounded-full'>
                                 {product.brand}
@@ -208,7 +188,7 @@ const ProductCard = ({ product, isHotSale = false }: IProductCardProps) => {
                             </div>
                         </div>
 
-                        <h3 className='font-bold text-gray-900 text-md leading-tight line-clamp-2'>
+                        <h3 className='font-bold text-gray-900 flex-1 text-md leading-tight line-clamp-2'>
                             {product.productName}
                         </h3>
 

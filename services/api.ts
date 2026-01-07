@@ -1,7 +1,7 @@
 import { fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 
 const getToken = () => {
-    return sessionStorage.getItem('auth_token')
+    return localStorage.getItem('accessToken')
 }
 
 const BASE_API_URL = process.env.NEXT_PUBLIC_API_BASE_URL

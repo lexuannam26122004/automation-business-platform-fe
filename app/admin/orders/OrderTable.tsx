@@ -13,11 +13,10 @@ import {
     TableSortLabel,
     Avatar
 } from '@mui/material'
-import { Edit, EyeIcon, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { EyeIcon, Edit } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useRouter } from 'next/navigation'
-import { useToast } from '@/hooks/useToast'
 import { IOrder, IOrderFilter } from '@/models/Order'
 import { formatCurrency } from '@/common/format'
 
@@ -78,17 +77,8 @@ interface IProps {
 function DataTable({ data, setFilter, refetch }: IProps) {
     const { t } = useTranslation('common')
     const router = useRouter()
-    const toast = useToast()
     const [order, setOrder] = useState<'asc' | 'desc'>('asc')
     const [orderBy, setOrderBy] = useState<string>('')
-    const [openDialog, setOpenDialog] = useState(false)
-    const [selectedDeleteId, setSelectedDeleteId] = useState<number | null>(null)
-    const [selectedChangeId, setSelectedChangeId] = useState<number | null>(null)
-    const [typeAlert, setTypeAlert] = useState<number | null>(null)
-
-    const handleButtonUpdateClick = (id: number) => {
-        router.push(`/admin/suppliers/update?id=${id}`)
-    }
 
     const handleSort = (property: string) => {
         setFilter(prev => ({
@@ -103,28 +93,6 @@ function DataTable({ data, setFilter, refetch }: IProps) {
         }
         setOrderBy(property)
     }
-
-    const handleDeleteClick = async (id: number) => {
-        setTypeAlert(0)
-        setSelectedDeleteId(id)
-        setOpenDialog(true)
-    }
-
-    const handleDeleteSupplier = async () => {
-        if (selectedDeleteId) {
-            try {
-                // await changeStatusSupplierMutation(selectedDeleteId).unwrap()
-                refetch()
-                toast(t('COMMON.SUPPLIERS.DELETE_SUPPLIER_SUCCESS'), 'success')
-            } catch {
-                toast(t('COMMON.SUPPLIERS.DELETE_SUPPLIER_FAIL'), 'error')
-            }
-        }
-        setOpenDialog(false)
-        setSelectedDeleteId(null)
-        setTypeAlert(null)
-    }
-    useEffect(() => {}, [openDialog, typeAlert, selectedChangeId, setSelectedChangeId, handleDeleteSupplier])
 
     return (
         <>
@@ -363,7 +331,7 @@ function DataTable({ data, setFilter, refetch }: IProps) {
                                                     height: '40px',
                                                     borderRadius: '50%'
                                                 }}
-                                                src={row.avatar}
+                                                src={row.avatarUrl}
                                             />
                                             <Box
                                                 display='flex'
@@ -483,7 +451,9 @@ function DataTable({ data, setFilter, refetch }: IProps) {
                                                 ? t('COMMON.ORDER.COD')
                                                 : row.paymentMethod === 'vnpay'
                                                 ? t('COMMON.ORDER.VN_PAY')
-                                                : t('COMMON.ORDER.MOMO')}
+                                                : row.paymentMethod === 'momo'
+                                                ? t('COMMON.ORDER.MOMO')
+                                                : 'Thanh toán qua Stripe'}
                                         </Typography>
                                     </TableCell>
 
@@ -576,31 +546,11 @@ function DataTable({ data, setFilter, refetch }: IProps) {
                                                             borderColor: '#fadc5e'
                                                         }
                                                     }}
-                                                    onClick={() => handleButtonUpdateClick(row.id)}
+                                                    onClick={() => {
+                                                        router.push(`/admin/orders/${row.orderCode}/update`)
+                                                    }}
                                                 >
                                                     <Edit size={16} color='#d97706' />
-                                                </Box>
-                                            </Tooltip>
-
-                                            <Tooltip title={t('COMMON.BUTTON.DELETE')}>
-                                                <Box
-                                                    display='flex'
-                                                    alignItems='center'
-                                                    justifyContent='center'
-                                                    sx={{
-                                                        padding: '8px 12px',
-                                                        cursor: 'pointer',
-                                                        borderRadius: '8px',
-                                                        backgroundColor: 'var(--background-color-button-delete)',
-                                                        border: '1px solid #fecaca',
-                                                        '&:hover': {
-                                                            backgroundColor: 'var(--hover-color-button-delete)',
-                                                            borderColor: '#fba5a5'
-                                                        }
-                                                    }}
-                                                    onClick={() => handleDeleteClick(row.id)}
-                                                >
-                                                    <Trash2 size={16} color='#dc2626' />
                                                 </Box>
                                             </Tooltip>
                                         </Box>
@@ -610,20 +560,6 @@ function DataTable({ data, setFilter, refetch }: IProps) {
                     </TableBody>
                 </Table>
             </TableContainer>
-
-            {/* {typeAlert === 0 && (
-                <AlertDialog
-                    title={t('COMMON.ALERT_DIALOG.CONFIRM')}
-                    isLoading={isLoadingDelete}
-                    content={t('COMMON.ALERT_DIALOG.CONFIRM_DELETE')}
-                    type='warning'
-                    open={openDialog}
-                    setOpen={setOpenDialog}
-                    buttonCancel={t('COMMON.ALERT_DIALOG.CANCEL')}
-                    buttonConfirm={t('COMMON.ALERT_DIALOG.DELETE')}
-                    onConfirm={() => handleDeleteSupplier()}
-                />
-            )} */}
         </>
     )
 }

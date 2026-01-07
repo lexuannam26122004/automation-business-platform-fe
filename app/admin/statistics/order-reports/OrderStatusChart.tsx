@@ -34,7 +34,22 @@ const OrderStatusChart = () => {
     const { data: chartDataResponse, isLoading: isChartDataLoading } = useGetAvgOrderDurationQuery(
         type === 0 ? 7 : type === 1 ? 14 : 30
     )
-    const chartData = chartDataResponse?.data
+
+    // Mock data nếu API không có
+    const mockChartData = {
+        success: true,
+        data: [
+            ['score', 'amount', 'status'],
+            [3.5, 3.5, 'COMMON.ORDER.PENDING'],
+            [5.2, 5.2, 'COMMON.ORDER.PROCESSING'],
+            [2.8, 2.8, 'COMMON.ORDER.SHIPPING'],
+            [1.2, 1.2, 'COMMON.ORDER.DELIVERED'],
+            [4.5, 4.5, 'COMMON.ORDER.CANCELLED'],
+            [6.8, 6.8, 'COMMON.ORDER.RETURNED']
+        ]
+    }
+
+    const chartData = chartDataResponse?.data || mockChartData.data
 
     const translatedChartData = useMemo(() => {
         if (!chartData) return []

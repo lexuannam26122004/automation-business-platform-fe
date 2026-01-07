@@ -20,7 +20,8 @@ import {
     ChevronRight,
     ShoppingCart,
     Truck,
-    Loader2
+    Loader2,
+    Edit
 } from 'lucide-react'
 import { formatCurrency } from '@/common/format'
 import { useTranslation } from 'react-i18next'
@@ -38,9 +39,18 @@ import { useCreateOrderMutation } from '@/services/UserOrderService'
 import { useGetUserCouponQuery } from '@/services/UserCouponService'
 import { IOrderCreate } from '@/models/Order'
 import { useToast } from '@/hooks/useToast'
-import { useDeleteRangeCartMutation } from '@/services/CartService'
+import { useCreateStripeCheckoutMutation } from '@/services/PaymentService'
+// import { useDeleteRangeCartMutation } from '@/services/CartService'
 import { useAuthCheck } from '@/hooks/useAuthCheck'
 import { removeFromCart } from '@/redux/slices/cartSlice'
+import ShippingProviderSelector, { ShippingProvider } from './ShippingProviderSelector'
+import {
+    useCalculateFeeMutation as useGhnCalculateFee,
+    useEstimateDeliveryTimeMutation,
+    useGetAvailableServicesMutation
+} from '@/services/GhnService'
+import { useGhtkCalculateFeeMutation as useGhtkCalculateFee } from '@/services/GhtkService'
+import AddressSelector from './AddressSelector'
 
 const formatDiscount = (coupon: IDisplayCoupon) => {
     if (coupon.discountType === 'percentage') {
@@ -55,16 +65,7 @@ const CheckoutPage = () => {
     const [typeNote, setTypeNote] = useState('info')
     const [customerNote, setCustomerNote] = useState('')
     const products: ICart[] = useSelector(productSelector).products || []
-    const [shippingAddress, setShippingAddress] = useState<ICustomerAddress>({
-        recipient: '',
-        phone: '',
-        email: '',
-        address: '',
-        district: '',
-        city: '',
-        title: '',
-        isDefault: false
-    })
+    const [shippingAddress, setShippingAddress] = useState<ICustomerAddress | null>(null)
     const [isModalOpen, setIsModalOpen] = useState(false)
     const [isLoading, setIsLoading] = useState(false)
     const [isSubmit, setIsSubmit] = useState(false)
@@ -73,7 +74,223 @@ const CheckoutPage = () => {
     const dispatch = useDispatch()
     const router = useRouter()
     const toast = useToast()
+    const [selectedShippingProvider, setSelectedShippingProvider] = useState<'ghn' | 'ghtk'>('ghn')
+    const [shippingProviders, setShippingProviders] = useState<ShippingProvider[]>([
+        {
+            id: 'ghn',
+            name: 'Giao Hàng Nhanh',
+            logo: '/images/ghn.jpg',
+            loading: false
+        },
+        {
+            id: 'ghtk',
+            name: 'Giao Hàng Tiết Kiệm',
+            logo: '/images/ghtk.jpg',
+            loading: false
+        }
+    ])
 
+    const [calculateGhnFee] = useGhnCalculateFee()
+    const [calculateGhtkFee] = useGhtkCalculateFee()
+    const [estimateGhnDelivery] = useEstimateDeliveryTimeMutation()
+    const [getAvailableServices] = useGetAvailableServicesMutation()
+
+    const calculateShippingFees = async () => {
+        if (!shippingAddress?.provinceId || !shippingAddress?.districtId || !shippingAddress?.wardCode) {
+            return
+        }
+
+        // Reset trạng thái loading
+        setShippingProviders(prev =>
+            prev.map(p => ({
+                ...p,
+                loading: true,
+                error: undefined,
+                fee: undefined,
+                estimatedTime: undefined
+            }))
+        )
+
+        // Tính tổng khối lượng và giá trị đơn hàng
+        const totalWeight = products.reduce((sum, item) => sum + /*item.weight || */ 500 * item.quantity, 0)
+        const totalValue = products.reduce((sum, item) => sum + item.discountPrice * item.quantity, 0)
+
+        // Tính phí GHN
+        try {
+            // Lấy service khả dụng
+            const servicesResponse = await getAvailableServices({
+                to_district: shippingAddress?.districtId || 0,
+                weight: totalWeight
+            }).unwrap()
+
+            if (!servicesResponse || servicesResponse.length === 0) {
+                throw new Error('Không có dịch vụ khả dụng')
+            }
+
+            const selectedService = servicesResponse[0]
+
+            // Tính phí
+            const ghnFeeResponse = await calculateGhnFee({
+                to_district_id: shippingAddress?.districtId || 0,
+                to_ward_code: shippingAddress?.wardCode || '',
+                service_id: selectedService.service_id,
+                service_type_id: selectedService.service_type_id,
+                weight: totalWeight,
+                length: 20,
+                width: 20,
+                height: 10,
+                insurance_value: totalValue,
+                cod_failed_amount: 0,
+                items: products.map(item => ({
+                    name: item.productName,
+                    quantity: item.quantity,
+                    height: 10,
+                    weight: /*item.weight || */ 500,
+                    length: 20,
+                    width: 20
+                }))
+            }).unwrap()
+
+            if (ghnFeeResponse) {
+                // Estimate delivery time
+                let estimatedTime = 'Dự kiến 2-3 ngày'
+                try {
+                    const estimateResponse = await estimateGhnDelivery({
+                        to_district_id: shippingAddress?.districtId || 0,
+                        to_ward_code: shippingAddress?.wardCode || '',
+                        service_id: selectedService.service_id
+                    }).unwrap()
+
+                    if (estimateResponse) {
+                        const deliveryDate = new Date(estimateResponse.expected_delivery_time)
+                        const now = new Date()
+                        const diffDays = Math.ceil((deliveryDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
+                        estimatedTime = `Dự kiến ${diffDays} ngày (${deliveryDate.toLocaleDateString('vi-VN')})`
+                    }
+                } catch (e) {
+                    console.error('Error estimating delivery time:', e)
+                }
+
+                setShippingProviders(prev =>
+                    prev.map(p =>
+                        p.id === 'ghn'
+                            ? {
+                                  ...p,
+                                  loading: false,
+                                  fee: ghnFeeResponse!.total,
+                                  serviceFee: ghnFeeResponse!.service_fee,
+                                  insuranceFee: ghnFeeResponse!.insurance_fee,
+                                  estimatedTime
+                              }
+                            : p
+                    )
+                )
+
+                // Update summary nếu GHN được chọn
+                if (selectedShippingProvider === 'ghn') {
+                    setSummary(prev => ({
+                        ...prev,
+                        shippingFee: ghnFeeResponse!.total,
+                        totalAmount:
+                            prev.subTotal +
+                            ghnFeeResponse!.total -
+                            prev.discountAmount -
+                            prev.discountShippingFee +
+                            prev.taxes
+                    }))
+                }
+            }
+        } catch (error: any) {
+            console.error('GHN Error:', error)
+            setShippingProviders(prev =>
+                prev.map(p =>
+                    p.id === 'ghn'
+                        ? {
+                              ...p,
+                              loading: false,
+                              error: error?.data?.message || 'Không thể tính phí vận chuyển'
+                          }
+                        : p
+                )
+            )
+        }
+
+        // Tính phí GHTK
+        try {
+            const ghtkFeeResponse = await calculateGhtkFee({
+                province: shippingAddress?.city || '',
+                district: shippingAddress?.district || '',
+                weight: Math.ceil(totalWeight / 1000), // Convert gram to kg
+                value: totalValue,
+                transport: 'road'
+            }).unwrap()
+
+            if (ghtkFeeResponse) {
+                setShippingProviders(prev =>
+                    prev.map(p =>
+                        p.id === 'ghtk'
+                            ? {
+                                  ...p,
+                                  loading: false,
+                                  fee: ghtkFeeResponse!.total_fee,
+                                  insuranceFee: ghtkFeeResponse!.insurance_fee,
+                                  areaName: ghtkFeeResponse!.name,
+                                  estimatedTime: 'Dự kiến 4-6 ngày'
+                              }
+                            : p
+                    )
+                )
+
+                // Update summary nếu GHTK được chọn
+                if (selectedShippingProvider === 'ghtk') {
+                    setSummary(prev => ({
+                        ...prev,
+                        shippingFee: ghtkFeeResponse!.total_fee,
+                        totalAmount:
+                            prev.subTotal +
+                            ghtkFeeResponse!.total_fee -
+                            prev.discountAmount -
+                            prev.discountShippingFee +
+                            prev.taxes
+                    }))
+                }
+            }
+        } catch (error: any) {
+            console.error('GHTK Error:', error)
+            setShippingProviders(prev =>
+                prev.map(p =>
+                    p.id === 'ghtk'
+                        ? {
+                              ...p,
+                              loading: false,
+                              error: error?.data?.detail || 'Không thể tính phí vận chuyển'
+                          }
+                        : p
+                )
+            )
+        }
+    }
+    useEffect(() => {
+        if (shippingAddress?.provinceId && shippingAddress?.districtId && shippingAddress?.wardCode) {
+            calculateShippingFees()
+        }
+    }, [shippingAddress?.provinceId, shippingAddress?.districtId, shippingAddress?.wardCode])
+
+    // Handler khi thay đổi hãng vận chuyển
+    const handleShippingProviderChange = (providerId: 'ghn' | 'ghtk') => {
+        setSelectedShippingProvider(providerId)
+
+        const provider = shippingProviders.find(p => p.id === providerId)
+        if (provider?.fee) {
+            setSummary(prev => ({
+                ...prev,
+                shippingFee: provider.fee!,
+                totalAmount: prev.subTotal + provider.fee! - prev.discountAmount - prev.discountShippingFee + prev.taxes
+            }))
+        }
+    }
+
+    const [createStripeCheckout] = useCreateStripeCheckoutMutation()
     const { data: couponsData, isLoading: isCouponsLoading } = useGetUserCouponQuery()
     const availableCoupons: IDisplayCoupon[] = couponsData?.data || []
 
@@ -90,7 +307,10 @@ const CheckoutPage = () => {
                         ? coupon.discountValue
                         : (prev.subTotal * coupon.discountValue) / 100
 
-                const maxDiscount = Math.min(discountAmount, coupon.maximumDiscount || 0, prev.subTotal)
+                // Nếu có maximumDiscount thì giới hạn, không thì chỉ giới hạn bởi subTotal
+                const maxDiscount = coupon.maximumDiscount
+                    ? Math.min(discountAmount, coupon.maximumDiscount, prev.subTotal)
+                    : Math.min(discountAmount, prev.subTotal)
 
                 return {
                     ...prev,
@@ -103,7 +323,10 @@ const CheckoutPage = () => {
                         ? coupon.discountValue
                         : (prev.shippingFee * coupon.discountValue) / 100
 
-                const maxDiscount = Math.min(discountShippingFee, coupon.maximumDiscount || 0, prev.shippingFee)
+                // Nếu có maximumDiscount thì giới hạn, không thì chỉ giới hạn bởi shippingFee
+                const maxDiscount = coupon.maximumDiscount
+                    ? Math.min(discountShippingFee, coupon.maximumDiscount, prev.shippingFee)
+                    : Math.min(discountShippingFee, prev.shippingFee)
 
                 return {
                     ...prev,
@@ -140,17 +363,23 @@ const CheckoutPage = () => {
     const [triggerAddressDefault, { isLoading: isAddressDefaultLoading }] = useLazyGetDefaultCustomerAddressQuery()
 
     const [createOrder] = useCreateOrderMutation()
-    const [deleteRangeCart] = useDeleteRangeCartMutation()
+    // const [deleteRangeCart] = useDeleteRangeCartMutation()
 
     useEffect(() => {
         if (isAuthChecked && isAuthenticated) {
             triggerAddressDefault()
                 .unwrap()
-                .then(data => {
-                    setShippingAddress(data.data)
+                .then(res => {
+                    if (res?.data) {
+                        setShippingAddress(res.data)
+                    } else {
+                        setShippingAddress(null)
+                        // setIsOpenModal(true) // gợi ý user tạo địa chỉ
+                    }
                 })
                 .catch(() => {
                     setShippingAddress(null)
+                    // setIsOpenModal(true)
                 })
         }
     }, [isAuthChecked, isAuthenticated])
@@ -175,11 +404,12 @@ const CheckoutPage = () => {
 
     const [formErrors, setFormErrors] = useState({
         recipient: '',
-        phone: '',
+        phoneNumber: '',
         email: '',
         address: '',
+        province: '',
         district: '',
-        city: ''
+        ward: ''
     })
 
     const paymentMethods = [
@@ -198,6 +428,15 @@ const CheckoutPage = () => {
                 <img src='/images/vnpay.svg' className='w-10 h-10 rounded-[8px] shadow-[0_4px_16px_rgba(0,0,0,0.1)]' />
             ),
             additionalInfo: t('COMMON.USER.PAYMENT_VNPAY_ADDITIONAL_INFO')
+        },
+        {
+            id: 'stripe',
+            name: 'Stripe',
+            description: 'Thanh toán quốc tế bằng thẻ tín dụng/ghi nợ',
+            logo: (
+                <img src='/images/stripe.png' className='w-10 h-10 rounded-[8px] shadow-[0_4px_16px_rgba(0,0,0,0.1)]' />
+            ),
+            additionalInfo: 'Hỗ trợ Visa, Mastercard, American Express và nhiều loại thẻ khác'
         },
         {
             id: 'momo',
@@ -226,39 +465,44 @@ const CheckoutPage = () => {
     const checkValidation = () => {
         const errors = {
             recipient: '',
-            phone: '',
+            phoneNumber: '',
             email: '',
             address: '',
+            province: '',
             district: '',
-            city: ''
+            ward: ''
         }
 
-        if (!shippingAddress.recipient) {
+        if (!shippingAddress?.recipient) {
             errors.recipient = 'Vui lòng nhập họ tên người nhận'
         }
 
-        if (!shippingAddress.email.trim()) {
+        if (!shippingAddress?.email?.trim()) {
             errors.email = 'Vui lòng nhập email'
-        } else if (!/\S+@\S+\.\S+/.test(shippingAddress.email)) {
+        } else if (!/\S+@\S+\.\S+/.test(shippingAddress?.email || '')) {
             errors.email = 'Email không hợp lệ'
         }
 
-        if (!shippingAddress.phone.trim()) {
-            errors.phone = 'Vui lòng nhập số điện thoại'
-        } else if (!/^\d{10,11}$/.test(shippingAddress.phone.replace(/\s/g, ''))) {
-            errors.phone = 'Số điện thoại không hợp lệ'
+        if (!shippingAddress?.phoneNumber?.trim()) {
+            errors.phoneNumber = 'Vui lòng nhập số điện thoại'
+        } else if (!/^\d{10,11}$/.test((shippingAddress?.phoneNumber || '').replace(/\s/g, ''))) {
+            errors.phoneNumber = 'Số điện thoại không hợp lệ'
         }
 
-        if (!shippingAddress.address) {
+        if (!shippingAddress?.address) {
             errors.address = 'Vui lòng nhập địa chỉ'
         }
 
-        if (!shippingAddress.district) {
-            errors.district = 'Vui lòng nhập quận/huyện'
+        if (!shippingAddress?.provinceId) {
+            errors.province = 'Vui lòng chọn Tỉnh/Thành phố'
         }
 
-        if (!shippingAddress.city) {
-            errors.city = 'Vui lòng nhập thành phố/tỉnh'
+        if (!shippingAddress?.districtId) {
+            errors.district = 'Vui lòng chọn Quận/Huyện'
+        }
+
+        if (!shippingAddress?.wardCode) {
+            errors.ward = 'Vui lòng chọn Phường/Xã'
         }
 
         setFormErrors(errors)
@@ -269,71 +513,76 @@ const CheckoutPage = () => {
         if (!isSubmit) {
             return
         }
-        if (!shippingAddress.email.trim()) {
+        if (!shippingAddress?.email?.trim()) {
             setFormErrors(prev => ({ ...prev, email: 'Vui lòng nhập email' }))
-        } else if (!/\S+@\S+\.\S+/.test(shippingAddress.email)) {
+        } else if (!/\S+@\S+\.\S+/.test(shippingAddress?.email || '')) {
             setFormErrors(prev => ({ ...prev, email: 'Email không hợp lệ' }))
         } else {
             setFormErrors(prev => ({ ...prev, email: '' }))
         }
-    }, [shippingAddress.email])
+    }, [shippingAddress?.email])
 
     useEffect(() => {
         if (!isSubmit) {
             return
         }
-        if (!shippingAddress.phone.trim()) {
-            setFormErrors(prev => ({ ...prev, phone: 'Vui lòng nhập số điện thoại' }))
-        } else if (!/^\d{10,11}$/.test(shippingAddress.phone.replace(/\s/g, ''))) {
-            setFormErrors(prev => ({ ...prev, phone: 'Số điện thoại không hợp lệ' }))
+        if (!shippingAddress?.phoneNumber?.trim()) {
+            setFormErrors(prev => ({ ...prev, phoneNumber: 'Vui lòng nhập số điện thoại' }))
+        } else if (!/^\d{10,11}$/.test((shippingAddress?.phoneNumber || '').replace(/\s/g, ''))) {
+            setFormErrors(prev => ({ ...prev, phoneNumber: 'Số điện thoại không hợp lệ' }))
         } else {
-            setFormErrors(prev => ({ ...prev, phone: '' }))
+            setFormErrors(prev => ({ ...prev, phoneNumber: '' }))
         }
-    }, [shippingAddress.phone])
+    }, [shippingAddress?.phoneNumber])
 
     useEffect(() => {
         if (!isSubmit) {
             return
         }
-        if (!shippingAddress.recipient) {
+        if (!shippingAddress?.recipient) {
             setFormErrors(prev => ({ ...prev, recipient: 'Vui lòng nhập họ tên người nhận' }))
         } else {
             setFormErrors(prev => ({ ...prev, recipient: '' }))
         }
-    }, [shippingAddress.recipient])
+    }, [shippingAddress?.recipient])
 
     useEffect(() => {
         if (!isSubmit) {
             return
         }
-        if (!shippingAddress.address) {
+        if (!shippingAddress?.address) {
             setFormErrors(prev => ({ ...prev, address: 'Vui lòng nhập địa chỉ' }))
         } else {
             setFormErrors(prev => ({ ...prev, address: '' }))
         }
-    }, [shippingAddress.address])
+    }, [shippingAddress?.address])
 
     useEffect(() => {
-        if (!isSubmit) {
-            return
+        if (!isSubmit) return
+        if (!shippingAddress?.provinceId) {
+            setFormErrors(prev => ({ ...prev, province: 'Vui lòng chọn Tỉnh/Thành phố' }))
+        } else {
+            setFormErrors(prev => ({ ...prev, province: '' }))
         }
-        if (!shippingAddress.district) {
-            setFormErrors(prev => ({ ...prev, district: 'Vui lòng nhập quận/huyện' }))
+    }, [shippingAddress?.provinceId])
+
+    useEffect(() => {
+        if (!isSubmit) return
+        if (!shippingAddress?.districtId) {
+            setFormErrors(prev => ({ ...prev, district: 'Vui lòng chọn Quận/Huyện' }))
         } else {
             setFormErrors(prev => ({ ...prev, district: '' }))
         }
-    }, [shippingAddress.district])
+    }, [shippingAddress?.districtId])
 
     useEffect(() => {
-        if (!isSubmit) {
-            return
-        }
-        if (!shippingAddress.city) {
-            setFormErrors(prev => ({ ...prev, city: 'Vui lòng nhập thành phố/tỉnh' }))
+        if (!isSubmit) return
+        if (!shippingAddress?.wardCode) {
+            setFormErrors(prev => ({ ...prev, ward: 'Vui lòng chọn Phường/Xã' }))
         } else {
-            setFormErrors(prev => ({ ...prev, city: '' }))
+            setFormErrors(prev => ({ ...prev, ward: '' }))
         }
-    }, [shippingAddress.city])
+    }, [shippingAddress?.wardCode])
 
     const handlePlaceOrder = async () => {
         setIsSubmit(true)
@@ -343,31 +592,68 @@ const CheckoutPage = () => {
         }
 
         setIsLoading(true)
+
+        // Lấy thông tin chi tiết của shipping provider đã chọn
+        const selectedProvider = shippingProviders.find(p => p.id === selectedShippingProvider)
+
         const order: IOrderCreate = {
             customerNote,
-            shippingRecipient: shippingAddress.recipient,
-            shippingPhone: shippingAddress.phone,
-            shippingEmail: shippingAddress.email,
-            shippingAddress: shippingAddress.address,
-            shippingDistrict: shippingAddress.district,
-            shippingCity: shippingAddress.city,
+            shippingRecipient: shippingAddress?.recipient || '',
+            shippingPhone: shippingAddress?.phoneNumber || '',
+            shippingEmail: shippingAddress?.email || '',
+            shippingAddress: `${shippingAddress?.address || ''}, ${shippingAddress?.wardName || ''}`,
+            shippingDistrict: shippingAddress?.district || '',
+            shippingCity: shippingAddress?.city || '',
             clientIpAddress: typeof window !== 'undefined' ? window.location.hostname : '',
+
+            shippingProvider: selectedShippingProvider,
+            shippingProvinceId: shippingAddress?.provinceId,
+            shippingDistrictId: shippingAddress?.districtId,
+            shippingWardCode: shippingAddress?.wardCode,
+
+            // Thông tin vận chuyển chi tiết
+            shippingProviderName: selectedProvider?.name || '',
+            shippingServiceFee: selectedProvider?.serviceFee,
+            shippingInsuranceFee: selectedProvider?.insuranceFee,
+            shippingEstimatedTime: selectedProvider?.estimatedTime,
+            shippingAreaName: selectedProvider?.areaName,
+
             items: products.map(item => ({
                 productId: item.productId,
                 quantity: item.quantity,
+
+                // Nếu có giá gốc:
+                // price: item.originalPrice,
+                // discountPrice: item.discountPrice,
+
+                // Nếu KHÔNG có giá gốc, bạn có thể giữ như cũ:
                 price: item.discountPrice,
                 discountPrice: item.discountPrice,
+
+                // Nếu có thông tin giảm riêng từng item:
+                // discountType: item.discountType,
+                // discountValue: item.discountValue,
+
+                // BẮT BUỘC theo backend:
+                variantCombinationId: item.variantCombinationId, // <- đảm bảo cart có field này
+
                 selections: item.selections.map(selection => ({
                     optionId: selection.optionId,
-                    optionValueId: selection.optionValueId
+                    optionValueId: selection.optionValueId,
+
+                    // BẮT BUỘC theo backend:
+                    optionName: '', //selection.optionName,     // <- đảm bảo lúc add-to-cart đã lưu
+                    optionValue: '' //selection.optionValue    // <-
                 }))
             })),
+
             paymentMethod: selectedPaymentMethod,
             subTotal: summary.subTotal,
-            discountAmount: summary.discountAmount,
-            discountShippingFee: summary.discountShippingFee,
+            discountAmount: summary.discountAmount || 0,
+            discountShippingFee: summary.discountShippingFee || 0,
             shippingFee: summary.shippingFee,
             taxes: summary.taxes,
+
             couponIds: Object.values(selectedCoupons)
                 .filter(Boolean)
                 .map(coupon => coupon.id)
@@ -382,13 +668,13 @@ const CheckoutPage = () => {
             }
             try {
                 if (isAuthenticated) {
-                    await deleteRangeCart(products.map(item => item.id)).unwrap()
+                    // await deleteRangeCart(products.map(item => item.id)).unwrap()
                 } else {
                     products.forEach(x => dispatch(removeFromCart({ id: x.id })))
                 }
             } catch {}
         } catch (err) {
-            toast(err?.data?.detail, 'error')
+            err.data?.errors?.map((error: any) => toast(t(error.key), 'error'))
         }
 
         if (!orderCode) {
@@ -407,13 +693,30 @@ const CheckoutPage = () => {
                     router.push(res.paymentUrl)
                 }
             } catch (err) {
-                toast(err?.data?.detail, 'error')
+                err.data?.errors?.map((error: any) => toast(t(error.key), 'error'))
+            } finally {
+                setIsLoading(false)
+            }
+        } else if (selectedPaymentMethod === 'stripe') {
+            // XỬ LÝ STRIPE (MỚI)
+            try {
+                console.log(summary.totalAmount)
+                const res = await createStripeCheckout({
+                    orderCode: orderCode,
+                    amount: Math.ceil(summary.totalAmount)
+                }).unwrap()
+
+                if (res.checkoutUrl) {
+                    router.push(res.checkoutUrl)
+                }
+            } catch (err) {
+                err.data?.errors?.map((error: any) => toast(t(error.key), 'error'))
             } finally {
                 setIsLoading(false)
             }
         } else if (selectedPaymentMethod === 'cod') {
             toast(t('COMMON.USER.ORDER_PLACED_SUCCESS'), 'success')
-            if (isAuthenticated) router.push('/user/orders')
+            if (isAuthenticated) router.push('/user')
             else router.push('/user/orders/find')
             setIsLoading(false)
         } else {
@@ -433,7 +736,7 @@ const CheckoutPage = () => {
             <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8'>
                 <div className='flex flex-col lg:flex-row gap-6'>
                     <div className='w-full lg:w-2/3 space-y-6'>
-                        {!isAuthenticated ? (
+                        {/*{!isAuthenticated ? (
                             <div className='rounded-[15px] overflow-hidden shadow-[0_4px_16px_rgba(0,0,0,0.1)] bg-white'>
                                 <div className='px-6 h-[66px] flex items-center justify-between border-b border-gray-100'>
                                     <div className='flex items-center'>
@@ -478,22 +781,22 @@ const CheckoutPage = () => {
                                             <div className='relative'>
                                                 <input
                                                     type='tel'
-                                                    value={shippingAddress?.phone || ''}
+                                                    value={shippingAddress?.phoneNumber || ''}
                                                     onChange={e =>
                                                         setShippingAddress({
                                                             ...shippingAddress,
-                                                            phone: e.target.value
+                                                            phoneNumber: e.target.value
                                                         })
                                                     }
                                                     className={`w-full border ${
-                                                        formErrors.phone ? 'border-red-500' : 'border-gray-300'
+                                                        formErrors.phoneNumber ? 'border-red-500' : 'border-gray-300'
                                                     } rounded-lg pl-4 pr-10 py-3 focus:ring-blue-500 focus:border-blue-500 outline-none`}
                                                     placeholder={t('COMMON.USER.ENTER_PHONE')}
                                                 />
                                                 <PhoneCall className='w-5 h-5 text-blue-600 absolute right-3 top-1/2 transform -translate-y-1/2' />
                                             </div>
-                                            {formErrors.phone && (
-                                                <p className='mt-1 text-sm text-red-600'>{formErrors.phone}</p>
+                                            {formErrors.phoneNumber && (
+                                                <p className='mt-1 text-sm text-red-600'>{formErrors.phoneNumber}</p>
                                             )}
                                         </div>
                                     </div>
@@ -506,7 +809,7 @@ const CheckoutPage = () => {
                                             <div className='relative'>
                                                 <input
                                                     type='email'
-                                                    value={shippingAddress.email}
+                                                    value={shippingAddress?.email}
                                                     onChange={e =>
                                                         setShippingAddress({
                                                             ...shippingAddress,
@@ -531,9 +834,12 @@ const CheckoutPage = () => {
                                             </label>
                                             <input
                                                 type='text'
-                                                value={shippingAddress.title}
+                                                value={shippingAddress?.label}
                                                 onChange={e =>
-                                                    setShippingAddress({ ...shippingAddress, title: e.target.value })
+                                                    setShippingAddress({
+                                                        ...shippingAddress,
+                                                        label: e.target.value
+                                                    })
                                                 }
                                                 className='w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 outline-none'
                                                 placeholder='Văn phòng, Nhà riêng, Kho hàng...'
@@ -549,7 +855,7 @@ const CheckoutPage = () => {
                                             <div className='relative'>
                                                 <input
                                                     type='text'
-                                                    value={shippingAddress.address}
+                                                    value={shippingAddress?.address}
                                                     onChange={e =>
                                                         setShippingAddress({
                                                             ...shippingAddress,
@@ -574,9 +880,12 @@ const CheckoutPage = () => {
                                             </label>
                                             <input
                                                 type='text'
-                                                value={shippingAddress.district}
+                                                value={shippingAddress?.district}
                                                 onChange={e =>
-                                                    setShippingAddress({ ...shippingAddress, district: e.target.value })
+                                                    setShippingAddress({
+                                                        ...shippingAddress,
+                                                        district: e.target.value
+                                                    })
                                                 }
                                                 className={`w-full border ${
                                                     formErrors.district ? 'border-red-500' : 'border-gray-300'
@@ -596,7 +905,7 @@ const CheckoutPage = () => {
                                             </label>
                                             <input
                                                 type='text'
-                                                value={shippingAddress.city}
+                                                value={shippingAddress?.city}
                                                 onChange={e =>
                                                     setShippingAddress({ ...shippingAddress, city: e.target.value })
                                                 }
@@ -612,7 +921,7 @@ const CheckoutPage = () => {
                                     </div>
                                 </div>
                             </div>
-                        ) : (
+                        ) : shippingAddress ? (
                             <div className='rounded-[15px] overflow-hidden shadow-[0_4px_16px_rgba(0,0,0,0.1)] bg-white'>
                                 <div className='px-6 h-[66px] flex items-center justify-between border-b border-gray-100'>
                                     <div className='flex items-center'>
@@ -642,7 +951,7 @@ const CheckoutPage = () => {
                                                 </div>
                                                 <div className='font-medium text-gray-900 flex items-center'>
                                                     <User2 className='w-4 h-4 text-blue-600 mr-3' />
-                                                    {shippingAddress.recipient}
+                                                    {shippingAddress?.recipient}
                                                 </div>
                                             </div>
 
@@ -652,7 +961,7 @@ const CheckoutPage = () => {
                                                 </div>
                                                 <div className='font-medium text-gray-900 flex items-center'>
                                                     <PhoneCall className='w-4 h-4 text-blue-600 mr-3' />
-                                                    {shippingAddress.phone}
+                                                    {shippingAddress?.phoneNumber}
                                                 </div>
                                             </div>
 
@@ -662,7 +971,7 @@ const CheckoutPage = () => {
                                                 </div>
                                                 <div className='font-medium text-gray-900 flex items-center'>
                                                     <Building className='w-4 h-4 text-blue-600 mr-3' />
-                                                    {shippingAddress.title}
+                                                    {shippingAddress?.label}
                                                 </div>
                                             </div>
 
@@ -672,7 +981,7 @@ const CheckoutPage = () => {
                                                 </div>
                                                 <div className='font-medium text-gray-900 flex items-center'>
                                                     <Mail className='w-4 h-4 text-blue-600 mr-3' />
-                                                    {shippingAddress.email}
+                                                    {shippingAddress?.email}
                                                 </div>
                                             </div>
 
@@ -683,8 +992,8 @@ const CheckoutPage = () => {
                                                 <div className=''>
                                                     <p className='font-medium text-gray-900 flex items-center'>
                                                         <House className='w-4 h-4 text-blue-600 mr-3' />
-                                                        {shippingAddress.address}, {shippingAddress.district},{' '}
-                                                        {shippingAddress.city}
+                                                        {shippingAddress?.address}, {shippingAddress?.district},{' '}
+                                                        {shippingAddress?.city}
                                                     </p>
                                                 </div>
                                             </div>
@@ -735,7 +1044,175 @@ const CheckoutPage = () => {
                                     )}
                                 </div>
                             </div>
-                        )}
+                        ) : (
+                            <div className='rounded-[15px] overflow-hidden shadow-[0_4px_16px_rgba(0,0,0,0.1)] bg-white'>
+                                <div className='px-6 h-[66px] flex items-center justify-between border-b border-gray-100'>
+                                    <div className='flex items-center'>
+                                        <MapPin className='w-5 h-5 text-blue-600 mr-3' />
+                                        <h2 className='font-bold text-[18px] text-gray-800'>
+                                            {t('COMMON.USER.SHIPPING_ADDRESS')}
+                                        </h2>
+                                    </div>
+                                </div>
+                                <div className='p-6'>
+                                    <div className='bg-gray-50 border border-dashed border-gray-300 rounded-[12px] p-6 text-center'>
+                                        <p className='text-gray-700 mb-3'>Bạn chưa có địa chỉ mặc định</p>
+                                        <button
+                                            onClick={() => setIsOpenModal(true)}
+                                            className='px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700'
+                                        >
+                                            Thêm địa chỉ
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        )} */}
+                        <div className='rounded-[15px] overflow-hidden shadow-[0_4px_16px_rgba(0,0,0,0.1)] bg-white'>
+                            <div className='px-6 h-[66px] flex items-center justify-between border-b border-gray-100'>
+                                <div className='flex items-center'>
+                                    <MapPin className='w-5 h-5 text-blue-600 mr-3' />
+                                    <h2 className='font-bold text-[18px] text-gray-800'>
+                                        {t('COMMON.USER.SHIPPING_ADDRESS')}
+                                    </h2>
+                                </div>
+                                {isAuthenticated && (
+                                    <button
+                                        onClick={() => setIsOpenModal(true)}
+                                        className='text-blue-600 hover:text-blue-800 flex items-center font-medium px-4 py-2 rounded-[8px] hover:bg-blue-50'
+                                    >
+                                        <Edit size={16} className='mr-2' />
+                                        {t('COMMON.USER.MANAGE_ADDRESSES')}
+                                    </button>
+                                )}
+                            </div>
+
+                            <div className='p-6'>
+                                {isAuthenticated && shippingAddress ? (
+                                    <div className='bg-gray-50/50 rounded-[15px]'>
+                                        <div className='p-6 space-y-3.5'>
+                                            <div className='flex items-start'>
+                                                <div className='min-w-[140px] text-gray-500'>
+                                                    {t('COMMON.USER.RECIPIENT')}
+                                                </div>
+                                                <div className='font-medium text-gray-900 flex items-center'>
+                                                    <User2 className='w-4 h-4 text-blue-600 mr-3' />
+                                                    {shippingAddress?.recipient}
+                                                </div>
+                                            </div>
+
+                                            <div className='flex items-start'>
+                                                <div className='min-w-[140px] text-gray-500'>
+                                                    {t('COMMON.USER.PHONE')}
+                                                </div>
+                                                <div className='font-medium text-gray-900 flex items-center'>
+                                                    <PhoneCall className='w-4 h-4 text-blue-600 mr-3' />
+                                                    {shippingAddress?.phoneNumber}
+                                                </div>
+                                            </div>
+
+                                            <div className='flex items-start'>
+                                                <div className='min-w-[140px] text-gray-500'>
+                                                    {t('COMMON.USER.EMAIL')}
+                                                </div>
+                                                <div className='font-medium text-gray-900 flex items-center'>
+                                                    <Mail className='w-4 h-4 text-blue-600 mr-3' />
+                                                    {shippingAddress?.email}
+                                                </div>
+                                            </div>
+
+                                            {shippingAddress?.label && (
+                                                <div className='flex items-start'>
+                                                    <div className='min-w-[140px] text-gray-500'>
+                                                        {t('COMMON.USER.ADDRESS_TITLE')}
+                                                    </div>
+                                                    <div className='font-medium text-gray-900 flex items-center'>
+                                                        <Building className='w-4 h-4 text-blue-600 mr-3' />
+                                                        {shippingAddress?.label}
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            <div className='flex items-start'>
+                                                <div className='min-w-[140px] text-gray-500'>
+                                                    {t('COMMON.USER.ADDRESS')}
+                                                </div>
+                                                <div className='font-medium text-gray-900 flex items-center'>
+                                                    <House className='w-4 h-4 text-blue-600 mr-3' />
+                                                    {shippingAddress?.address}, {shippingAddress?.wardName},{' '}
+                                                    {shippingAddress?.district}, {shippingAddress?.city}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ) : !isAuthenticated || !shippingAddress ? (
+                                    <div>
+                                        {isAuthenticated ? (
+                                            <div className='bg-gray-50 border border-dashed border-gray-300 rounded-[12px] p-6 text-center mb-6'>
+                                                <MapPin className='w-12 h-12 text-blue-500 mx-auto mb-3' />
+                                                <p className='text-gray-700 mb-3'>Bạn chưa có địa chỉ giao hàng</p>
+                                                <button
+                                                    onClick={() => setIsOpenModal(true)}
+                                                    className='px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium'
+                                                >
+                                                    Thêm địa chỉ
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <AddressSelector
+                                                value={shippingAddress}
+                                                onChange={setShippingAddress}
+                                                errors={formErrors}
+                                                t={t}
+                                            />
+                                        )}
+                                    </div>
+                                ) : null}
+
+                                {typeNote === 'info' ? (
+                                    <div className='mt-6 bg-blue-50 flex justify-between items-center gap-2 rounded-lg pl-4 pr-3 py-[11px] border-l-4 border-blue-600'>
+                                        <div className='flex items-center overflow-hidden gap-3'>
+                                            <p className='font-bold text-gray-800 whitespace-nowrap'>
+                                                {t('COMMON.PURCHASE_ORDER.NOTES')}:
+                                            </p>
+                                            <p className='text-gray-800 italic'>
+                                                {customerNote.length ? customerNote : t('COMMON.USER.EMPTY')}
+                                            </p>
+                                        </div>
+
+                                        <button
+                                            className='p-2 rounded-full text-blue-600 hover:bg-blue-100'
+                                            onClick={() => setTypeNote(prev => (prev === 'info' ? 'edit' : 'info'))}
+                                        >
+                                            <Edit2 className='w-4 h-4' />
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <div className='mt-6 bg-gray-50/50 rounded-lg p-6 pb-4'>
+                                        <label className='block font-bold text-black mb-3'>
+                                            {t('COMMON.PURCHASE_ORDER.NOTES')}
+                                        </label>
+                                        <div className='space-y-3'>
+                                            <textarea
+                                                value={customerNote}
+                                                onChange={e => setCustomerNote(e.target.value)}
+                                                className='w-full bg-white border-0 rounded-lg px-4 py-3 focus:ring-blue-500 outline-none resize-none transition-all shadow-[0_4px_16px_rgba(0,0,0,0.05)]'
+                                                placeholder='Nhập ghi chú cho đơn hàng...'
+                                                rows={3}
+                                            />
+                                            <div className='flex justify-end'>
+                                                <button
+                                                    className='px-4 py-2 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-2'
+                                                    onClick={() => setTypeNote('info')}
+                                                >
+                                                    <Check className='w-4 h-4' />
+                                                    {t('COMMON.USER.SAVE')}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
 
                         {/* Order items */}
                         <div className='rounded-[15px] overflow-hidden shadow-[0_4px_16px_rgba(0,0,0,0.1)] bg-white'>
@@ -793,6 +1270,12 @@ const CheckoutPage = () => {
                             </div>
                         </div>
 
+                        <ShippingProviderSelector
+                            providers={shippingProviders}
+                            selectedProvider={selectedShippingProvider}
+                            onProviderChange={handleShippingProviderChange}
+                        />
+
                         <div className='rounded-[15px] overflow-hidden shadow-[0_4px_16px_rgba(0,0,0,0.1)] bg-white overflow-hidden'>
                             <div className='px-6 h-[66px] border-b border-gray-100 flex items-center'>
                                 <CreditCard className='w-5 h-5 text-blue-600 mr-3' />
@@ -816,7 +1299,7 @@ const CheckoutPage = () => {
                                                 className={`group relative rounded-xl transition-all duration-300 ${
                                                     selectedPaymentMethod === method.id
                                                         ? 'bg-white shadow-md border-0'
-                                                        : 'bg-white shadow-[0_4px_16px_rgba(0,0,0,0.08)] hover:shadow'
+                                                        : 'bg-white hover:shadow-[0_4px_16px_rgba(0,0,0,0.08)] shadow'
                                                 }`}
                                             >
                                                 <div
@@ -851,7 +1334,7 @@ const CheckoutPage = () => {
                                                                     </span>
                                                                 )}
                                                             </label>
-                                                            <p className='text-gray-500 text-sm'>
+                                                            <p className='text-gray-500 text-sm mt-0.5'>
                                                                 {method.description}
                                                             </p>
                                                         </div>
@@ -1085,7 +1568,11 @@ const CheckoutPage = () => {
                 </div>
             </div>
 
-            <AddressManager isOpen={isOpenModel} onClose={() => setIsOpenModal(false)} />
+            <AddressManager
+                isOpen={isOpenModel}
+                onClose={() => setIsOpenModal(false)}
+                onSelectAddress={address => setShippingAddress(address)}
+            />
 
             <CouponSelector
                 isModalOpen={isModalOpen}

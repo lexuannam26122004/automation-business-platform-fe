@@ -5,7 +5,7 @@ import { createBaseQuery } from './api'
 
 export const FeatureApis = createApi({
     reducerPath: 'FeatureApis',
-    baseQuery: createBaseQuery('admin/features'),
+    baseQuery: createBaseQuery('features'),
     endpoints: builder => ({
         searchFeature: builder.query<IResponse, IFeatureFilter>({
             query: filter => {

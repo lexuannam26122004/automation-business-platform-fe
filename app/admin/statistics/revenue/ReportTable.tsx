@@ -52,9 +52,9 @@ function ReportTable() {
 
     const { data: revenueReportResponse, isLoading, isFetching } = useGetRevenuePerformanceReportQuery(filter)
 
-    const revenueReportData = revenueReportResponse?.data.records || []
+    const revenueReportData = revenueReportResponse?.data.items || []
 
-    const totalRecords = revenueReportResponse?.data.totalRecords || 0
+    const totalRecords = revenueReportResponse?.data.totalItems || 0
 
     const handleSort = (property: string) => {
         setFilter(prev => ({

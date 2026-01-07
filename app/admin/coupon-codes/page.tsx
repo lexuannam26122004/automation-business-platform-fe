@@ -52,13 +52,13 @@ function Page() {
 
     const { data: countResponse, isLoading: countLoading, refetch: countRefetch } = useGetCountTypeQuery()
 
-    const couponData = (dataResponse?.data?.records as ICoupon[]) || []
+    const couponData = (dataResponse?.data?.items as ICoupon[]) || []
 
-    const totalRecords = (dataResponse?.data?.totalRecords as number) || 0
+    const totalRecords = (dataResponse?.data?.totalItems as number) || 0
 
-    const countOK = countResponse?.data.countActive || 0
-    const countExpired = countResponse?.data.countExpired || 0
-    const countLimit = countResponse?.data.countLimit || 0
+    const countOK = countResponse?.data.active || 0
+    const countExpired = countResponse?.data.expired || 0
+    const countLimit = countResponse?.data.reachedLimit || 0
 
     const handleChangePage = (event: React.ChangeEvent<unknown>, newPage: number) => {
         setPage(newPage)

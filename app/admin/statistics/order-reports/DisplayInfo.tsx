@@ -15,9 +15,9 @@ function Page({ responseData }: IProps) {
     const totalOrders = responseData?.data?.totalOrders || 0
     const totalRevenue = responseData?.data?.revenue || 0
     const successRate = responseData?.data?.successRate || 0
-    const totalOrdersRate = responseData?.data?.ordersChange
-    const totalRevenueRate = responseData?.data?.revenueChange
-    const successRateRate = responseData?.data?.successRateChange
+    const totalOrdersRate = responseData?.data?.ordersChange || 0
+    const totalRevenueRate = responseData?.data?.revenueChange || 0
+    const successRateRate = responseData?.data?.successRateChange || 0
 
     return (
         <Box
